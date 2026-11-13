@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="rattana-oos-line-icon-192.png">
 <link rel="apple-touch-icon" href="rattana-oos-line-icon-180.png">
 <link rel="manifest" href="rattana-oos-line.webmanifest">
-<title>Rattana OOS Notify v1.71</title>
+<title>Rattana OOS Notify v1.72</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -112,7 +112,8 @@ body.dark .zone.wait{--zc:#8a6a1c;--zb:#1d1a12}body.dark .zone.bad{--zc:#7a2e2e;
 .sec-head.wait .sec-n{background:var(--yb);color:var(--yt)}.sec-head.done .sec-n{background:var(--gb);color:var(--gt)}.sec-head.bad .sec-n{background:var(--rb);color:var(--rt)}
 .store{background:var(--card-bg);border-radius:16px;border:2px solid transparent;box-shadow:var(--shadow-md);overflow:hidden;position:relative;cursor:pointer;transition:box-shadow .15s,border-color .15s}
 .store::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--sc,var(--border))}
-.store.pl-wait{--sc:var(--y)}.store.pl-done{--sc:var(--g)}.store.pl-bad{--sc:var(--r)}
+.store.pl-wait{--sc:var(--y)}.store.pl-done{--sc:var(--g)}.store.pl-bad{--sc:var(--r)}.store.pl-nb{--sc:#64748b}
+.zone.nb{--zc:#b8c2d1;--zb:#f5f7fa}body.dark .zone.nb{--zc:#3a475c;--zb:#121a27}.zone.nb .sec-head{color:#475569}body.dark .zone.nb .sec-head{color:#a9b6c9}
 .store:hover{box-shadow:0 6px 18px rgba(19,35,58,.1)}
 .store.pv{border-color:var(--accent);box-shadow:0 6px 20px rgba(79,70,229,.16)}
 .store.off{opacity:.62}
@@ -403,7 +404,7 @@ body.sales-only .content{padding-bottom:40px}
   <div class="login-box">
     <img src="rattana-oos-line-icon-192.png" alt="" class="login-logo">
     <h1>Rattana <span style="color:var(--brand)">OOS Notify</span></h1>
-    <p class="note" style="margin:6px 0 18px">ส่ง LINE แจ้งร้านเรื่องสินค้าขาด / ส่งเพิ่ม · v1.71</p>
+    <p class="note" style="margin:6px 0 18px">ส่ง LINE แจ้งร้านเรื่องสินค้าขาด / ส่งเพิ่ม · v1.72</p>
     <div id="g_id_onload" data-client_id="615875645128-gasjjvkt6lu8g449cbnhl40k1pu25r0b.apps.googleusercontent.com" data-callback="handleGoogleLogin" data-auto_prompt="false"></div>
     <div style="display:flex;justify-content:center"><div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-text="sign_in_with"></div></div>
     <div class="login-err" id="loginErr"></div>
@@ -415,7 +416,7 @@ body.sales-only .content{padding-bottom:40px}
 <header class="hero ext" id="hero">
   <div class="hero-top">
     <div class="lg"><img src="rattana-oos-line-icon.svg" alt=""></div>
-    <div class="brand"><b>Rattana OOS Notify</b><small>v1.71 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
+    <div class="brand"><b>Rattana OOS Notify</b><small>v1.72 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
     <nav class="tab-nav">
       <button class="tab-btn active" data-tab="prep" onclick="showTab('prep')">วันนี้</button>
       <button class="tab-btn" data-tab="sales" onclick="showTab('sales')">ร้านของเซลล์ <span class="cnt hidden" id="slCnt"></span></button>
@@ -619,7 +620,7 @@ body.sales-only .content{padding-bottom:40px}
 </div>
 
 <script>
-const APP_VERSION = '1.71';
+const APP_VERSION = '1.72';
 const AUTH_CONFIG = {
   clientId: '615875645128-gasjjvkt6lu8g449cbnhl40k1pu25r0b.apps.googleusercontent.com',
   usersSheetId: '1M6HdISsLN684qRWyQ73CA4AmUzmYtZaOlffDJXZZIXQ',
@@ -1061,7 +1062,20 @@ function computeFromOrder(bkTab, dsTab, isTab) {
     }));
   });
   S.units = units;
-  return { rows, info: { groups: G.size, skipped, isN } };
+  // v1.72: ใบจองที่ไม่มีบิลอ้างถึงเลย (อาจขาดทั้งใบ / ยกเลิก / ยังไม่ถึงรอบเปิดบิล) — แสดงให้หลังบ้านดูเท่านั้น ไม่เข้าคิว ไม่ส่งอัตโนมัติ
+  const cShip = bkTab[0].map(h => normName(h).toUpperCase()).indexOf('SHIP_DATE');
+  const billed = new Set();   // ทุกเลขใบจองที่บิลอ้างถึง รวม BO (ออนไลน์ Thaimart) ที่ตัวเทียบหลักไม่ได้ใช้
+  dsTab.slice(1).forEach(r => (String(r[cd.DI_REMARK]).match(/[A-Z]{2}\d+\/\d+/g) || []).forEach(x => billed.add(x)));
+  const NB = new Map();
+  bkTab.slice(1).forEach(r => {
+    const ref = normName(r[cb.DI_REF]); if (!ref || P.has(ref) || billed.has(ref)) return;
+    let n = NB.get(ref);
+    if (!n) NB.set(ref, n = { key: 'nb|' + ref, ref, date: toIso(cShip >= 0 && r[cShip] ? r[cShip] : r[cb.DI_DATE]), cusId: normName(r[cb.AR_CODE]), cusName: normName(r[cb.AR_NAME]), sale: normName(r[cb.SLMN_NAME]), wh: normName(r[cb.WL_CODE]), orders: new Set(), prods: new Map() });
+    if (/\(ROO\)/.test(r[cb.SLMN_NAME])) orderNos(r[cb.DI_REMARK]).forEach(x => n.orders.add(x));
+    line(r, cb).forEach(l => { if (l.ea) put(n.prods, l); });
+  });
+  const noBill = [...NB.values()].filter(n => n.prods.size && n.date).map(n => ({ ...n, orders: [...n.orders].sort().join(', ') }));
+  return { rows, noBill, info: { groups: G.size, skipped, isN, noBill: noBill.length } };
 }
 
 // ไฟล์ Excel ในโฟลเดอร์ Order scanner — หลังบ้านส่งไฟล์มา แอปแกะเองด้วย SheetJS
@@ -1179,7 +1193,7 @@ async function loadFromXlsx(auto) {
       };
       r = computeFromOrder(tab('BVBK'), tab('DSDC'), wb.Sheets.IS ? tab('IS') : null);
     }
-    S.cmpInfo = r.info;
+    S.cmpInfo = r.info; S.noBill = r.noBill || [];
     S.srcUpdated = thDateTime(x.updated);   // gviz = เวลาที่ดึง (ไฟล์รีเฟรชทุก 1 ชม.)
     useRows(r.rows, `${x.name} · ${x.via === 'gviz' ? 'ดึงเมื่อ' : 'ไฟล์อัปเดต'} ${thDateTime(x.updated)}`);
   } catch (e) {
@@ -1335,6 +1349,19 @@ function renderPrep() {
       html += (shut ? '' : `<div class="zone-grid">${arr.map(storeCard).join('')}</div>`) + '</div>';
     });
   }
+  // v1.72: ใบจองไม่มีบิล — เฉพาะวันส่งที่ผ่านไปแล้ว (วันนี้ยังเปิดบิลอยู่ ไม่นับ) · รอบส่งปกติ = 3 วันล่าสุด · เลือกวัน = เฉพาะวันนั้น
+  const today = todayIso(), d3 = new Date(today + 'T00:00:00'); d3.setDate(d3.getDate() - 3);
+  const nbIn = d => d < today && (isSend ? d >= isoLocal(d3) : vds.includes(d));
+  const nb = (S.noBill || []).filter(n => nbIn(n.date) && (!n.wh || S.wh.has(n.wh)) && !EXCLUDE_CUS.has(n.cusId)
+    && (!qq || (n.cusName + ' ' + n.cusId + ' ' + n.sale + ' ' + n.ref + ' ' + [...n.prods.keys()].join(' ')).toLowerCase().includes(qq)))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.cusName.localeCompare(b.cusName, 'th'));
+  S.nbShown = nb;
+  if (nb.length && !S.grp) {
+    const shut = S.secShut && S.secShut.nb;
+    if (!list.length) html = '';
+    html += `<div class="zone nb"><div class="sec-head nb" onclick="toggleSec('nb')">📄 ใบจองไม่มีบิล<span class="sec-n">${nb.length} ใบ</span><span class="note">เลยวันส่งแล้วแต่ไม่มีบิลอ้างถึง${isSend ? ' (3 วันล่าสุด)' : ''} — อาจขาดทั้งใบหรือยกเลิก · ระบบไม่ส่งเอง ตรวจแล้วคัดลอก/แชร์ส่งเอง</span><span class="sec-x">${shut ? '▸ แสดง' : '▾ ซ่อน'}</span></div>`;
+    html += (shut ? '' : `<div class="zone-grid">${nb.map(nbCard).join('')}</div>`) + '</div>';
+  }
   $('storeList').innerHTML = html;
   updateSaveBar();
   renderPane();
@@ -1460,6 +1487,39 @@ function storeCard(s) {
     ${dl ? `<div class="delta-note">📝 เคยส่งแล้ว — รอบนี้ส่งเฉพาะ ${showLines.length} จาก ${s.lines.length} รายการที่เพิ่ม / เปลี่ยน</div>` : ''}
     <div class="st-lines">${lines}</div>
   </div>`;
+}
+/* v1.72: การ์ด / ข้อความ ใบจองไม่มีบิล */
+const nbLines = n => [...n.prods].filter(([, ea]) => ea > 0).map(([prod, ea]) => ({ prod, qty: qtyText(prod, ea).text })).sort((a, b) => a.prod.localeCompare(b.prod, 'th'));
+function nbCard(n) {
+  const a = avaOf(n), ls = nbLines(n), kid = esc(n.key), u = S.uid[n.cusId] || 0;
+  const open = S.expand && S.expand.has(n.key), vis = open ? ls : ls.slice(0, CARD_LINES);
+  return `<div class="store pl-nb">
+    <div class="st-head"><div class="ava" style="background:${a.c}">${esc(a.ch)}</div>
+      <div class="st-main"><div class="st-name">${esc(n.cusName)}</div>
+        <div class="st-meta">${esc(n.cusId)}${n.wh ? ` · ${esc(n.wh)}` : ''} · ${esc(saleShort(n.sale))}</div>
+        <div class="st-meta">ใบจอง ${esc(n.ref)} · ส่ง ${esc(thDateShort(n.date))}</div></div></div>
+    <div class="st-badges">${u ? `<span class="badge b-line">LINE ${u} บัญชี</span>` : '<span class="badge b-danger">ยังไม่มี UID</span>'}<span class="badge b-muted">${ls.length} รายการ · ยังไม่มีบิล</span></div>
+    <div class="st-lines">${vis.map(l => `<div class="ln short"><span class="d"></span><span class="p">${prodHtml(l.prod)}</span><span class="q">${esc(l.qty)}</span></div>`).join('')}
+      ${ls.length > CARD_LINES ? `<button class="more" onclick="toggleMore('${kid}')">${open ? '▴ ย่อ' : `+ อีก ${ls.length - CARD_LINES} รายการ`}</button>` : ''}</div>
+    <div class="sl-act"><button class="btn btn-outline btn-sm" onclick="nbCopy('${kid}')">📋 คัดลอก</button><button class="btn btn-line btn-sm" onclick="nbShare('${kid}')">📤 แชร์ส่งลูกค้า</button></div>
+  </div>`;
+}
+function nbMsg(n) {
+  const sale = String(n.sale || '').replace(/\s*\(ROO\)\s*/g, '').trim(), ls = nbLines(n);
+  const out = [`แจ้งสินค้าขาด วันที่ ${thDateLong(n.date)}`, `ร้าน ${n.cusName}`, `เลขที่ใบจอง ${n.ref}`];
+  if (n.orders) out.push(`เลขออเดอร์ ${n.orders}`);
+  if (sale && sale !== '-') out.push(`เซลล์ ${sale}`);
+  out.push(`🔴 สินค้าขาด ${ls.length} รายการ`, ...ls.map(l => `- ${l.prod} ${l.qty}`));
+  out.push('* รายการตามใบจองนี้ไม่ได้จัดส่งในรอบนี้', 'ขออภัยในความไม่สะดวก 🙏 สอบถามเพิ่มเติมติดต่อเซลล์ผู้ดูแลได้เลย');
+  return out.join('\n');
+}
+const nbStore = k => (S.nbShown || []).find(x => x.key === k);
+async function nbCopy(k) { const n = nbStore(k); if (!n) return; showToast(await copyText(nbMsg(n)) ? `คัดลอกข้อความ ${n.cusName} แล้ว — วางในแชทลูกค้าได้เลย` : 'คัดลอกไม่ได้', 'success'); }
+async function nbShare(k) {
+  const n = nbStore(k); if (!n) return;
+  const text = nbMsg(n);
+  if (navigator.share) { try { await navigator.share({ text }); } catch (e) { if (e.name !== 'AbortError') showToast('แชร์ไม่ได้ — ใช้ 📋 คัดลอก แทน', 'warning'); } return; }
+  showToast(await copyText(text) ? 'เครื่องนี้ไม่มีเมนูแชร์ — คัดลอกข้อความให้แล้ว' : 'แชร์ไม่ได้', 'info');
 }
 function toggleMore(k) { S.expand = S.expand || new Set(); S.expand.has(k) ? S.expand.delete(k) : S.expand.add(k); renderPrep(); }
 /* กดการ์ด → แผงตัวอย่าง LINE (จอกว้าง = ด้านขวา · จอแคบ = เลื่อนขึ้นจากล่าง) */
