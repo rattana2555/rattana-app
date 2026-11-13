@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="192x192" href="rattana-oos-line-icon-192.png">
 <link rel="apple-touch-icon" href="rattana-oos-line-icon-180.png">
 <link rel="manifest" href="rattana-oos-line.webmanifest">
-<title>Rattana OOS Notify v1.73</title>
+<title>Rattana OOS Notify v1.74</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
@@ -404,7 +404,7 @@ body.sales-only .content{padding-bottom:40px}
   <div class="login-box">
     <img src="rattana-oos-line-icon-192.png" alt="" class="login-logo">
     <h1>Rattana <span style="color:var(--brand)">OOS Notify</span></h1>
-    <p class="note" style="margin:6px 0 18px">ส่ง LINE แจ้งร้านเรื่องสินค้าขาด / ส่งเพิ่ม · v1.73</p>
+    <p class="note" style="margin:6px 0 18px">ส่ง LINE แจ้งร้านเรื่องสินค้าขาด / ส่งเพิ่ม · v1.74</p>
     <div id="g_id_onload" data-client_id="615875645128-gasjjvkt6lu8g449cbnhl40k1pu25r0b.apps.googleusercontent.com" data-callback="handleGoogleLogin" data-auto_prompt="false"></div>
     <div style="display:flex;justify-content:center"><div class="g_id_signin" data-type="standard" data-size="large" data-theme="outline" data-text="sign_in_with"></div></div>
     <div class="login-err" id="loginErr"></div>
@@ -416,7 +416,7 @@ body.sales-only .content{padding-bottom:40px}
 <header class="hero ext" id="hero">
   <div class="hero-top">
     <div class="lg"><img src="rattana-oos-line-icon.svg" alt=""></div>
-    <div class="brand"><b>Rattana OOS Notify</b><small>v1.73 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
+    <div class="brand"><b>Rattana OOS Notify</b><small>v1.74 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
     <nav class="tab-nav">
       <button class="tab-btn active" data-tab="prep" onclick="showTab('prep')">วันนี้</button>
       <button class="tab-btn" data-tab="sales" onclick="showTab('sales')">ร้านของเซลล์ <span class="cnt hidden" id="slCnt"></span></button>
@@ -620,7 +620,7 @@ body.sales-only .content{padding-bottom:40px}
 </div>
 
 <script>
-const APP_VERSION = '1.73';
+const APP_VERSION = '1.74';
 const AUTH_CONFIG = {
   clientId: '615875645128-gasjjvkt6lu8g449cbnhl40k1pu25r0b.apps.googleusercontent.com',
   usersSheetId: '1M6HdISsLN684qRWyQ73CA4AmUzmYtZaOlffDJXZZIXQ',
@@ -1193,7 +1193,7 @@ async function loadFromXlsx(auto) {
       };
       r = computeFromOrder(tab('BVBK'), tab('DSDC'), wb.Sheets.IS ? tab('IS') : null);
     }
-    S.cmpInfo = r.info; S.noBill = r.noBill || [];
+    S.cmpInfo = r.info; S.noBill = r.noBill || []; loadKeepdata();
     S.srcUpdated = thDateTime(x.updated);   // gviz = เวลาที่ดึง (ไฟล์รีเฟรชทุก 1 ชม.)
     useRows(r.rows, `${x.name} · ${x.via === 'gviz' ? 'ดึงเมื่อ' : 'ไฟล์อัปเดต'} ${thDateTime(x.updated)}`);
   } catch (e) {
@@ -1352,9 +1352,9 @@ function renderPrep() {
   // v1.72: ใบจองไม่มีบิล — เฉพาะวันส่งที่ผ่านไปแล้ว (วันนี้ยังเปิดบิลอยู่ ไม่นับ) · รอบส่งปกติ = 3 วันล่าสุด · เลือกวัน = เฉพาะวันนั้น
   const today = todayIso(), d3 = new Date(today + 'T00:00:00'); d3.setDate(d3.getDate() - 3);
   const nbIn = d => d < today && (isSend ? d >= isoLocal(d3) : vds.includes(d));
-  const nb = (S.noBill || []).filter(n => nbIn(n.date) && (!n.wh || S.wh.has(n.wh)) && !EXCLUDE_CUS.has(n.cusId)
+  const nb = (S.noBill || []).filter(n => nbIn(nbDate(n)) && (!n.wh || S.wh.has(n.wh)) && !EXCLUDE_CUS.has(n.cusId)
     && (!qq || (n.cusName + ' ' + n.cusId + ' ' + n.sale + ' ' + n.ref + ' ' + [...n.prods.keys()].join(' ')).toLowerCase().includes(qq)))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.cusName.localeCompare(b.cusName, 'th'));
+    .sort((a, b) => nbDate(a).localeCompare(nbDate(b)) || a.cusName.localeCompare(b.cusName, 'th'));
   S.nbShown = nb;
   if (nb.length && !S.grp) {
     const shut = S.secShut && S.secShut.nb;
@@ -1491,17 +1491,35 @@ function storeCard(s) {
     <div class="st-lines">${lines}</div>
   </div>`;
 }
+/* v1.74: ไฟล์จัดรถ (ชีท "จัดรถส่งสินค้า" แท็บ Keepdata ของแอปจัดคิวรถ · เก็บ 7 วัน) — เลขใบจอง → วันที่จัดรถไปส่ง / รถ / เที่ยว / คนขับ · ใช้กับใบจองไม่มีบิลเท่านั้น */
+const KD_SHEET = '1OvXga8M0XuUEMYqWPj_AIcBHTEI_vA_WXXNJpqUk0aQ';
+const kdDate = t => { const x = String(t || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return x ? `${x[3]}-${x[2].padStart(2, '0')}-${x[1].padStart(2, '0')}` : ''; };
+async function loadKeepdata() {
+  try {
+    const rows = rowsToObjs(await gviz(KD_SHEET, 'Keepdata'));
+    if (!rows.length || !('เลขบิล' in rows[0]) || !('วันที่ส่ง' in rows[0])) return;   // gviz ชื่อแท็บผิด = คืนแท็บแรกมาแทน → เช็คหัวคอลัมน์ก่อน
+    const m = new Map();
+    rows.forEach(r => {
+      const ref = normName(r['เลขบิล']), d = kdDate(r['วันที่ส่ง']); if (!ref || !d) return;
+      const p = m.get(ref);
+      if (!p || d > p.date) m.set(ref, { date: d, plate: normName(r['ทะเบียนรถ']), trip: normName(r['เที่ยว']), driver: normName(r['ชื่อเล่น']) || normName(r['คนขับ']) });   // จัดหลายวัน = เอาวันล่าสุด
+    });
+    S.kd = m; renderPrep();
+  } catch (e) { console.warn('Keepdata', e); }
+}
+const nbKd = n => (S.kd && S.kd.get(n.ref)) || null;
+const nbDate = n => (nbKd(n) || n).date;   // มีในไฟล์จัดรถ = วันที่จัดรถไปส่ง · ไม่มี = วันส่งในใบจอง (SHIP_DATE)
 /* v1.72: การ์ด / ข้อความ ใบจองไม่มีบิล */
 const nbLines = n => [...n.prods].filter(([, ea]) => ea > 0).map(([prod, ea]) => ({ prod, qty: qtyText(prod, ea).text })).sort((a, b) => a.prod.localeCompare(b.prod, 'th'));
 function nbCard(n) {
-  const a = avaOf(n), ls = nbLines(n), kid = esc(n.key), u = S.uid[n.cusId] || 0;
+  const a = avaOf(n), ls = nbLines(n), kid = esc(n.key), u = S.uid[n.cusId] || 0, kd = nbKd(n);
   const open = S.expand && S.expand.has(n.key), vis = open ? ls : ls.slice(0, CARD_LINES);
   return `<div class="store pl-nb">
     <div class="st-head"><div class="ava" style="background:${a.c}">${esc(a.ch)}</div>
       <div class="st-main"><div class="st-name">${esc(n.cusName)}</div>
         <div class="st-meta">${esc(n.cusId)}${n.wh ? ` · ${esc(n.wh)}` : ''} · ${esc(saleShort(n.sale))}</div>
-        <div class="st-meta">ใบจอง ${esc(n.ref)} · ส่ง ${esc(thDateShort(n.date))}</div></div></div>
-    <div class="st-badges">${u ? `<span class="badge b-line">LINE ${u} บัญชี</span>` : '<span class="badge b-danger">ยังไม่มี UID</span>'}<span class="badge b-muted">${ls.length} รายการ · ยังไม่มีบิล</span></div>
+        <div class="st-meta">ใบจอง ${esc(n.ref)} · กำหนดส่ง ${esc(thDateShort(n.date))}</div></div></div>
+    <div class="st-badges">${kd ? `<span class="badge b-wait" title="จากไฟล์จัดรถ (Keepdata)">🚚 จัดรถส่ง ${esc(thDateShort(kd.date))}${kd.plate ? ` · รถ ${esc(kd.plate)}` : ''}${kd.trip ? ` เที่ยว ${esc(kd.trip)}` : ''}${kd.driver ? ` · ${esc(kd.driver)}` : ''}</span>` : S.kd ? '<span class="badge b-muted" title="ไม่พบเลขใบจองนี้ในไฟล์จัดรถ (เก็บย้อน 7 วัน)">ไม่พบในไฟล์จัดรถ</span>' : ''}${u ? `<span class="badge b-line">LINE ${u} บัญชี</span>` : '<span class="badge b-danger">ยังไม่มี UID</span>'}<span class="badge b-muted">${ls.length} รายการ · ยังไม่มีบิล</span></div>
     <div class="st-lines">${vis.map(l => `<div class="ln short"><span class="d"></span><span class="p">${prodHtml(l.prod)}</span><span class="q">${esc(l.qty)}</span></div>`).join('')}
       ${ls.length > CARD_LINES ? `<button class="more" onclick="toggleMore('${kid}')">${open ? '▴ ย่อ' : `+ อีก ${ls.length - CARD_LINES} รายการ`}</button>` : ''}</div>
     <div class="sl-act"><button class="btn btn-outline btn-sm" onclick="nbCopy('${kid}')">📋 คัดลอก</button><button class="btn btn-line btn-sm" onclick="nbShare('${kid}')">📤 แชร์ส่งลูกค้า</button></div>
@@ -1509,7 +1527,7 @@ function nbCard(n) {
 }
 function nbMsg(n) {
   const sale = String(n.sale || '').replace(/\s*\(ROO\)\s*/g, '').trim(), ls = nbLines(n);
-  const out = [`แจ้งสินค้าขาด วันที่ ${thDateLong(n.date)}`, `ร้าน ${n.cusName}`, `เลขที่ใบจอง ${n.ref}`];
+  const out = [`แจ้งสินค้าขาด วันที่ ${thDateLong(nbDate(n))}`, `ร้าน ${n.cusName}`, `เลขที่ใบจอง ${n.ref}`];
   if (n.orders) out.push(`เลขออเดอร์ ${n.orders}`);
   if (sale && sale !== '-') out.push(`เซลล์ ${sale}`);
   out.push(`🔴 สินค้าขาด ${ls.length} รายการ`, ...ls.map(l => `- ${l.prod} ${l.qty}`));
