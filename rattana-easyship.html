@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="assets/easyship-icon-64.png">
 <link rel="apple-touch-icon" href="assets/easyship-icon-180.png">
 <link rel="manifest" href="rattana-easyship.webmanifest">
-<title>Rattana EasyShip v6.8</title>
+<title>Rattana EasyShip v6.9</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -231,6 +231,7 @@ input[type=file]{display:none}
 /* base rules for features added after v5.1 (previously inside the old skin block) */
 .hwp{width:100%;aspect-ratio:4/3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;cursor:pointer;text-align:center;padding:0 16px}
 .kept-tag{font-size:9px;font-weight:700;padding:2px 7px;border-radius:10px;vertical-align:middle}
+.kept-x{font-size:9.5px;font-weight:800;padding:2px 8px;border-radius:10px;vertical-align:middle;background:#FFE2E6;color:#B4233A;cursor:pointer;white-space:nowrap}
 .chk-sbtn{font-size:10px;font-weight:700;padding:5px 8px;font-family:inherit;cursor:pointer;white-space:nowrap}
 .chk-sbtn:active{transform:scale(.94)}
 
@@ -549,7 +550,7 @@ textarea.fi{height:auto;padding:11px 14px;resize:vertical;min-height:70px}
     <div style="padding:16px 16px 4px" id="d-sum">
       <div class="empty"><div class="spin" style="width:28px;height:28px;margin:0 auto 10px"></div><div class="empty-t" style="color:var(--g6)">กำลังโหลด...</div></div>
     </div>
-    <div class="ver">Rattana EasyShip v6.8 · 2026-11-25</div>
+    <div class="ver">Rattana EasyShip v6.9 · 2026-11-30</div>
   </div>
   <div class="bnav" data-nav="home"></div>
 </div>
@@ -923,7 +924,7 @@ function doRefresh(){
   var url='https://docs.google.com/spreadsheets/d/'+SHEET+'/gviz/tq?tqx=out:json&sheet='+encodeURIComponent(TAB)+'&t='+Date.now();
   // ขอ "ใบเช็ค" กับ "สะสมทั้งวัน" พร้อมกัน (เดิมต่อคิวกัน) — ได้ครบสองอย่างค่อยประมวลผล
   var mainJ=null,arcRes=null,arcDone=false,fired=false;
-  function go(){if(fired||!mainJ||!arcDone)return;fired=true;parseGviz(_withArchive(mainJ,arcRes));_pingArchive();}
+  function go(){if(fired||!mainJ||!arcDone)return;fired=true;parseGviz(_withArchive(mainJ,arcRes));}
   _loadArchive(function(a){arcRes=a;arcDone=true;go();});
   var tmr=setTimeout(function(){try{_ac.abort();}catch(e){}if(!_hasData){var ds=$('d-sum');if(ds)ds.innerHTML='<div class="empty"><div class="empty-ic">⏰</div><div class="empty-t">หมดเวลา — กดรีเฟรช</div></div>';}},12000);
   fetch(url,{signal:sig})
@@ -1087,11 +1088,15 @@ function _withArchive(j,arc){
   if(oi<0)oi=11;
   function cv(x){return x&&x.v!=null?String(x.f||x.v).trim():'';}
   var have={};j.table.rows.forEach(function(r){var k=_normOrder(cv((r.c||[])[oi]));if(k)have[k]=1;});
+  var seenRow={};
   arc.rows.forEach(function(r){
     var c=r.c||[];
+    var sig=c.map(cv).join('\u0001');
+    if(seenRow[sig])return;seenRow[sig]=1;                      // แถวซ้ำเป๊ะ → นับครั้งเดียว
     var nc=map.map(function(k){return c[k]||null;});
     var on=_normOrder(cv(nc[oi]));
     if(!on||have[on])return;
+    if(lsGet(on)==='removed')return;                            // เคยซ่อนว่า "ไม่ใช่ของวันนี้"
     _arcSet[on]=1;
     j.table.rows.push({c:nc});
   });
@@ -1122,7 +1127,8 @@ function _mergeDayOrders(nDB){
   if(_arcOK)arc={};
   Object.keys(arc).forEach(function(k){
     if(nDB[k])return;                       // ยังอยู่ใน Sheet → ใช้ของใหม่
-    if(prev[k])return;                      // เคยเห็นวันทำงานก่อน = ของค้างในชีทหลังเที่ยงคืน → ไม่นับ
+    if(prev[k])return;
+    if(lsGet(k)==='removed')return;                      // เคยเห็นวันทำงานก่อน = ของค้างในชีทหลังเที่ยงคืน → ไม่นับ
     var o=DB[k]||arc[k];                    // ใช้สถานะล่าสุดในเครื่องถ้ามี
     o.status=lsGet(k)||o.status||'pending';
     o.kept=true;nDB[k]=o;kept++;
@@ -1157,6 +1163,7 @@ function loadStatus(){
   paint();   // แสดงออเดอร์ทันที — สถานะจากชีทตามมาอัปเดตทีหลัง
   function done(){
     if(called)return; called=true;
+    _recountKept();
     paint();
     toast('✅ โหลดสำเร็จ ('+Object.keys(DB).length+' ออเดอร์'+(_keptN?' · รวมรอบก่อน '+_keptN:'')+')','ok');
   }
@@ -1174,6 +1181,7 @@ function loadStatus(){
             var c=row.c||[];
             var num=c[0]&&c[0].v?_normOrder(c[0].v):'';
             var st=c[1]&&c[1].v?String(c[1].v).trim():'';
+            if(num&&st==='removed'&&DB[num]&&DB[num].kept){delete DB[num];return;}
             if(num&&st&&DB[num]){
               DB[num].status=st;
               if(st==='complete'){DB[num].items.forEach(function(x){x.status='ok';x.sc=x.qty;});}
@@ -1186,6 +1194,16 @@ function loadStatus(){
     .catch(function(){clearTimeout(tmr);done();});
 }
 
+function _recountKept(){_keptN=Object.keys(DB).filter(function(k){return DB[k].kept;}).length;}
+// ซ่อนออเดอร์ "รอบก่อน" ที่ไม่ใช่ของวันนี้ (เช่น วางชีทผิดแล้ววางใหม่) — ทุกเครื่องเห็นตาม ผ่านแท็บสถานะ
+function hideKept(k){
+  var o=DB[k];if(!o||!o.kept)return;
+  if(!confirm('ซ่อนออเดอร์ '+k+' ('+(o.store||'')+')\nออกจากรายการวันนี้?\n\nใช้เมื่อออเดอร์นี้ไม่ได้อยู่ในใบเช็ควันนี้จริง (มาจากการวางชีทรอบก่อน)'))return;
+  delete DB[k];lsSave(k,'removed');saveStatus(k,'removed');
+  _recountKept();updateStats();renderDash();renderOList();renderOStats();
+  try{_shipLoadLocal();renderShipPreview();}catch(e){}
+  toast('ซ่อน '+k+' แล้ว','ok');
+}
 function saveStatus(num,st){
   if(!GAS)return;
   fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'saveStatus',orderNum:num,status:st})}).catch(function(){});
@@ -1328,7 +1346,7 @@ function renderOList(){
     var bc=st==='complete'?'background:var(--gr)':'';
     var nm=o.items.slice(0,3).map(function(x){var n=x.name||'';return n.length>16?n.substr(0,16)+'…':n;}).join(' · ');
     return'<div class="ocard" style="border-left-color:'+clr+'" onclick="openOrder(this.dataset.k)" data-k="'+k+'">'
-      +'<div class="oc-n">#'+k+(o.kept?' <span class="kept-tag">🕘 รอบก่อน</span>':'')+'</div>'
+      +'<div class="oc-n">#'+k+(o.kept?' <span class="kept-tag">🕘 รอบก่อน</span> <span class="kept-x" onclick="event.stopPropagation();hideKept(this.getAttribute(\'data-k\'))" data-k="'+esc(k)+'">ไม่ใช่ของวันนี้ ✕</span>':'')+'</div>'
       +'<div class="oc-s">'+o.store+' · '+o.code+'</div>'
       +'<div class="oc-items">'+nm+'</div>'
       +'<div class="oc-r"><span class="oc-m">📦 '+o.items.length+' รายการ · ฿'+sp.toLocaleString()+'</span><span class="bdg '+(sB[st]||'bdg-p')+'">'+(sL[st]||'-')+'</span></div>'
