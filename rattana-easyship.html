@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="assets/easyship-icon-64.png">
 <link rel="apple-touch-icon" href="assets/easyship-icon-180.png">
 <link rel="manifest" href="rattana-easyship.webmanifest">
-<title>Rattana EasyShip v6.9</title>
+<title>Rattana EasyShip v7.0</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -550,7 +550,7 @@ textarea.fi{height:auto;padding:11px 14px;resize:vertical;min-height:70px}
     <div style="padding:16px 16px 4px" id="d-sum">
       <div class="empty"><div class="spin" style="width:28px;height:28px;margin:0 auto 10px"></div><div class="empty-t" style="color:var(--g6)">กำลังโหลด...</div></div>
     </div>
-    <div class="ver">Rattana EasyShip v6.9 · 2026-11-30</div>
+    <div class="ver">Rattana EasyShip v7.0 · 2026-12-01</div>
   </div>
   <div class="bnav" data-nav="home"></div>
 </div>
@@ -678,7 +678,7 @@ textarea.fi{height:auto;padding:11px 14px;resize:vertical;min-height:70px}
         <button class="bk" onclick="goHome()">←</button>
         <div><div class="brand">เช็คสินค้าออกจากคลัง</div><div class="brand-s" id="chk-sub">วันนี้</div></div>
       </div>
-      <button class="rbtn" onclick="resetCheck()">↺ รีเซ็ต</button>
+      <div style="display:flex;gap:6px"><button class="rbtn" onclick="openChkHist()">📅 ประวัติ</button><button class="rbtn" onclick="resetCheck()">↺ รีเซ็ต</button></div>
     </div>
     <div class="gbar"></div>
     <div class="ht" id="chk-h">-</div>
@@ -1063,7 +1063,8 @@ function _loadArchive(cb){
   var today=_ckDate(),called=false;
   function done(v){if(called)return;called=true;cb(v);}
   var tmr=setTimeout(function(){done(null);},5000);
-  var url='https://docs.google.com/spreadsheets/d/'+SHEET+'/gviz/tq?tqx=out:json&headers=1&sheet='+encodeURIComponent(ATAB)+'&t='+Date.now();
+  var url='https://docs.google.com/spreadsheets/d/'+SHEET+'/gviz/tq?tqx=out:json&headers=1&sheet='+encodeURIComponent(ATAB)
+    +'&tq='+encodeURIComponent("select * where A = '"+today+"'")+'&t='+Date.now();   // แท็บเก็บ 8 วัน — ดึงเฉพาะวันนี้
   fetch(url).then(function(r){return r.text();}).then(function(txt){
     clearTimeout(tmr);
     try{
@@ -1328,6 +1329,155 @@ function showProdBs(bc){
   $('bs').style.display='flex';
 }
 function closeBs(){$('bs').style.display='none';}
+
+// ═══ ประวัติเช็คสินค้าออก 7 วัน ═══════════════════════════════
+// จำนวนที่เช็ค: แท็บ "เช็คสินค้า" · ของขาด: แท็บ "ของขาด" · ยอดที่ต้องเช็ค: แท็บ "สะสมทั้งวัน" (เก็บ 8 วัน, Code.gs v3.6)
+var CHIST=null;
+function _gvTable(sheet,extra){
+  var url='https://docs.google.com/spreadsheets/d/'+SHEET+'/gviz/tq?tqx=out:json&sheet='+encodeURIComponent(sheet)+(extra||'')+'&t='+Date.now();
+  return fetch(url).then(function(r){return r.text();}).then(function(txt){
+    try{return JSON.parse(txt.substring(txt.indexOf('{'),txt.lastIndexOf('}')+1)).table||null;}catch(e){return null;}
+  }).catch(function(){return null;});
+}
+function _gvDate(c){
+  var dt=c&&c.v!=null?String(c.f||c.v).trim():'';
+  var m=dt.match(/Date\((\d+),(\d+),(\d+)/);
+  if(m)dt=m[1]+'-'+String(parseInt(m[2])+1).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+  return dt;
+}
+function _ymdAdd(ymd,n){var d=new Date(ymd+'T12:00:00');d.setDate(d.getDate()+n);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function _thDate(ymd){
+  var d=new Date(ymd+'T12:00:00');
+  var dy=['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'],mo=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  return dy[d.getDay()]+' '+d.getDate()+' '+mo[d.getMonth()]+' '+String(d.getFullYear()+543).slice(2);
+}
+function openChkHist(){
+  TXT('bs-t','📅 ประวัติเช็คสินค้าออก');TXT('bs-sub','7 วันล่าสุด');
+  $('bs-body').innerHTML='<div class="empty"><div class="spin" style="width:28px;height:28px;margin:0 auto 10px"></div><div class="empty-t">กำลังโหลดประวัติ...</div></div>';
+  $('bs').style.display='flex';
+  var today=_ckDate(),from=_ymdAdd(today,-6);
+  Promise.all([
+    _gvTable(CTAB,''),
+    _gvTable('ของขาด','&headers=1'),
+    _gvTable(ATAB,'&headers=1&tq='+encodeURIComponent("select * where A >= '"+from+"'"))
+  ]).then(function(T){
+    var days={};
+    function day(d){if(!days[d])days[d]={cnt:{},short:{},exp:{},names:{}};return days[d];}
+    // จำนวนที่เช็ค (แถวล่าสุดของบาร์โค้ดนั้นในวันนั้น = ค่าปัจจุบัน)
+    ((T[0]||{}).rows||[]).forEach(function(r){
+      var c=r.c||[],d=_gvDate(c[0]);if(d<from||d>today)return;
+      var bc=c[1]&&c[1].v!=null?String(c[1].v).trim():'';if(!bc)return;
+      day(d).cnt[bc]=c[2]&&c[2].v!=null?(parseInt(c[2].v)||0):0;
+    });
+    var sh=T[1];
+    if(sh&&sh.cols&&sh.cols.length>=3&&String(sh.cols[2].label||'').trim()==='ขาด'){
+      (sh.rows||[]).forEach(function(r){
+        var c=r.c||[],d=_gvDate(c[0]);if(d<from||d>today)return;
+        var bc=c[1]&&c[1].v!=null?String(c[1].v).trim():'',n=c[2]&&c[2].v!=null?(parseInt(c[2].v)||0):0;
+        if(!bc)return;if(n>0)day(d).short[bc]=n;else delete day(d).short[bc];
+      });
+    }
+    // ยอดที่ต้องเช็ค: รวมสินค้าจากออเดอร์ที่เก็บไว้ของวันนั้น (เหมือนหน้าเช็คสินค้า)
+    var ar=T[2];
+    if(ar&&ar.cols&&String(ar.cols[0].label||'').trim()==='วันที่เก็บ'){
+      var lab=ar.cols.map(function(c){return String(c.label||'').trim();});
+      function ix(n,f){var i=lab.indexOf(n);return i<0?f:i;}
+      var oI=ix('หมายเลขคำสั่งซื้อ',12),bI=ix('บาร์โคดสินค้า',7),nI=ix('ชื่อสินค้า',8),uI=ix('หน่วยนับ',9),qI=ix('จำนวนชิ้น',10);
+      var seen={};
+      (ar.rows||[]).forEach(function(r){
+        var c=r.c||[];function g(i){var x=c[i];return x&&x.v!=null?String(x.f||x.v).trim():'';}
+        var sig=c.map(function(x){return x&&x.v!=null?String(x.v):'';}).join('\u0001');if(seen[sig])return;seen[sig]=1;
+        var d=g(0),bc=g(bI),on=_normOrder(g(oI));
+        if(!d||!bc||bc.length<6||on.length<6||lsGet(on)==='removed')return;
+        var us=g(uI),rq=parseFloat(g(qI).replace(/,/g,''))||0;
+        var um=us.match(/[xX×](\d+)/)||us.match(/(\d+)/),pcs=um?parseInt(um[1]):1;
+        var lm=us.match(/^([^\dxX×]+)/);
+        var D=day(d);
+        if(!D.exp[bc])D.exp[bc]={qty:0,unit:(lm?lm[1]:'').trim()||'ลัง'};
+        D.exp[bc].qty+=pcs>1?Math.round(rq/pcs):rq;
+        D.names[bc]=g(nI);
+      });
+    }
+    // วันนี้: ใช้ข้อมูลสดในแอป
+    if(Object.keys(DB).length){
+      var P=_buildProds(),D0=day(today);D0.exp={};
+      Object.keys(P).forEach(function(bc){D0.exp[bc]={qty:P[bc].qty,unit:P[bc].unit};D0.names[bc]=P[bc].name;});
+      _loadCheckLocal();_loadShortLocal();
+      Object.keys(_checkCounts).forEach(function(bc){D0.cnt[bc]=_checkCounts[bc];});
+      Object.keys(_shortCounts).forEach(function(bc){D0.short[bc]=_shortCounts[bc];});
+    }
+    CHIST={days:days,from:from,today:today};
+    _histNames(renderChkHist);
+  });
+}
+// ชื่อสินค้าของวันที่ไม่มีข้อมูลออเดอร์ → ค้นจากชีท Bill 26 ด้วยบาร์โค้ด
+function _histNames(cb){
+  var H=CHIST,miss={};
+  Object.keys(H.days).forEach(function(d){var D=H.days[d];Object.keys(D.cnt).concat(Object.keys(D.short)).forEach(function(bc){if(!D.names[bc])miss[bc]=1;});});
+  var known={};Object.keys(H.days).forEach(function(d){var N=H.days[d].names;Object.keys(N).forEach(function(bc){if(N[bc])known[bc]=N[bc];});});
+  var list=Object.keys(miss).filter(function(bc){return !known[bc]&&/^\d{6,14}$/.test(bc);}).slice(0,60);
+  function fill(){Object.keys(H.days).forEach(function(d){var D=H.days[d];Object.keys(known).forEach(function(bc){if(!D.names[bc])D.names[bc]=known[bc];});});cb();}
+  if(!list.length){fill();return;}
+  var tq='select G,H where '+list.map(function(b){return 'G = '+String(Number(b));}).join(' or ');
+  var byNum={};list.forEach(function(b){byNum[String(Number(b))]=b;});   // บาร์โค้ดขึ้นต้น 0 — ชีทเก็บเป็นตัวเลข
+  var url='https://docs.google.com/spreadsheets/d/'+BILL_SHEET+'/gviz/tq?tqx=out:json&headers=1&gid='+BILL_GID+'&tq='+encodeURIComponent(tq)+'&t='+Date.now();
+  var done=false,tmr=setTimeout(function(){if(!done){done=true;fill();}},7000);
+  fetch(url).then(function(r){return r.text();}).then(function(txt){
+    try{((JSON.parse(txt.substring(txt.indexOf('{'),txt.lastIndexOf('}')+1)).table||{}).rows||[]).forEach(function(r){
+      var c=r.c||[];var bc=c[0]&&c[0].v!=null?String(c[0].v):'',nm=c[1]&&c[1].v!=null?String(c[1].v):'';
+      bc=byNum[bc]||bc;if(bc&&nm&&!known[bc])known[bc]=nm;});}catch(e){}
+    if(!done){done=true;clearTimeout(tmr);fill();}
+  }).catch(function(){if(!done){done=true;clearTimeout(tmr);fill();}});
+}
+function _histSum(D){
+  var bcs={};[D.cnt,D.short,D.exp].forEach(function(m){Object.keys(m).forEach(function(b){bcs[b]=1;});});
+  var s={items:0,checked:0,units:0,ok:0,pend:0,short:0,over:0,hasExp:Object.keys(D.exp).length>0};
+  Object.keys(bcs).forEach(function(bc){
+    var c=D.cnt[bc]||0,e=D.exp[bc]?D.exp[bc].qty:null,sh=D.short[bc]||0;
+    s.items++;if(c>0)s.checked++;s.units+=c;
+    if(e==null)return;
+    if(c>e)s.over++;else if(c>=e)s.ok++;else if(sh>0)s.short++;else s.pend++;
+  });
+  return s;
+}
+function renderChkHist(){
+  var H=CHIST,h='';
+  for(var i=0;i<7;i++){
+    var d=_ymdAdd(H.today,-i),D=H.days[d];
+    var s=D?_histSum(D):null;
+    var none=!s||(!s.checked&&!Object.keys(D.short).length);
+    h+='<div class="card lrow" style="cursor:'+(none?'default':'pointer')+(none?';opacity:.55':'')+'"'+(none?'':' onclick="chkHistDay(\''+d+'\')"')+'>'
+      +'<div class="lrow-m"><div class="lrow-t">'+_thDate(d)+(i===0?' · วันนี้':'')+'</div>'
+      +'<div class="lrow-s">'+(none?'ไม่มีการเช็ค':('เช็ค '+s.checked+' รายการ · รวม '+s.units+' หน่วย'))+'</div>'
+      +(s&&s.hasExp&&!none?'<div class="lrow-s">ครบ '+s.ok+' · ยังไม่ครบ '+s.pend+(s.short?' · <b style="color:#B4233A">ขาด '+s.short+'</b>':'')+(s.over?' · <b style="color:#C2410C">เกิน '+s.over+'</b>':'')+'</div>':'')
+      +'</div>'+(none?'':(s.hasExp?'<span class="cbdg" style="background:'+(s.ok===s.items&&!s.short?'#D9F0E2':s.short||s.over?'#FFE2E6':'#FFF0B8')+'">'+s.ok+'/'+s.items+'</span>':'<span class="cbdg" style="background:#F1EAFB">'+s.checked+' รายการ</span>'))+'</div>';
+  }
+  h+='<div class="note info" style="margin-top:6px">ยอด "ครบ/ขาด" แสดงได้ตั้งแต่วันที่ระบบเก็บรายการออเดอร์ของวันนั้นไว้ (Code.gs v3.6) — วันก่อนหน้านั้นแสดงเฉพาะจำนวนที่เช็ค</div>';
+  TXT('bs-sub','7 วันล่าสุด');
+  $('bs-body').innerHTML=h;
+}
+function chkHistDay(d){
+  var D=CHIST.days[d];if(!D)return;
+  var s=_histSum(D);
+  TXT('bs-sub',_thDate(d)+' · เช็ค '+s.checked+' รายการ');
+  var bcs={};[D.cnt,D.short,D.exp].forEach(function(m){Object.keys(m).forEach(function(b){bcs[b]=1;});});
+  function rank(bc){var c=D.cnt[bc]||0,e=D.exp[bc]?D.exp[bc].qty:null,sh=D.short[bc]||0;
+    if(sh>0)return 0;if(e!=null&&c>e)return 1;if(e!=null&&c<e)return 2;if(e==null)return 3;return 4;}
+  var list=Object.keys(bcs).sort(function(a,b){return rank(a)-rank(b)||String(D.names[a]||a).localeCompare(String(D.names[b]||b),'th');});
+  var h='<div style="margin-bottom:10px"><span style="font-size:12px;font-weight:800;color:var(--gd);cursor:pointer" onclick="renderChkHist()">← กลับไปรายวัน</span></div>';
+  h+=list.map(function(bc){
+    var c=D.cnt[bc]||0,e=D.exp[bc]||null,sh=D.short[bc]||0,u=e?e.unit:'';
+    var st,col;
+    if(sh>0){st='ขาด '+sh;col='#FFE2E6';}
+    else if(e&&c>e.qty){st='เกิน '+(c-e.qty);col='#FFE6CC';}
+    else if(e&&c>=e.qty){st='✓ ครบ';col='#D9F0E2';}
+    else if(e){st='เหลือ '+(e.qty-c);col='#FFF0B8';}
+    else{st='เช็ค '+c;col='#F1EAFB';}
+    return '<div class="mocard" style="cursor:default"><div class="oc-n">'+esc(D.names[bc]||bc)+'</div><div class="oc-s">'+esc(bc)+'</div>'
+      +'<div class="oc-r"><span class="oc-m">'+(e?c+'/'+e.qty+' '+esc(u):'เช็คได้ '+c)+'</span><span class="bdg" style="background:'+col+';color:#5A4560">'+st+'</span></div></div>';
+  }).join('')||'<div class="empty"><div class="empty-t">ไม่มีข้อมูล</div></div>';
+  $('bs-body').innerHTML=h;$('bs-body').scrollTop=0;
+}
 
 // ═══ ORDER LIST ═════════════════════════════════════════════
 function renderOList(){
