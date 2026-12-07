@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="assets/easyship-icon-64.png">
 <link rel="apple-touch-icon" href="assets/easyship-icon-180.png">
 <link rel="manifest" href="rattana-easyship.webmanifest">
-<title>Rattana EasyShip v7.0</title>
+<title>Rattana EasyShip v7.1</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -497,7 +497,7 @@ textarea.fi{height:auto;padding:11px 14px;resize:vertical;min-height:70px}
     <div class="hdr-r">
       <div style="display:flex;align-items:center;gap:10px">
         <div class="logo"><img src="assets/easyship-logo.svg" alt="EasyShip" width="40" height="40"></div>
-        <div><div class="brand">Rattana EasyShip</div><div class="brand-s" id="d-loc">📍 คลัง</div></div>
+        <div><div class="brand">Rattana EasyShip</div><div class="brand-s" id="d-loc" onclick="openWhPick()" style="cursor:pointer">📍 คลัง</div></div>
       </div>
       <button class="rbtn" onclick="doRefresh()">↻ รีเฟรช</button>
     </div>
@@ -550,7 +550,7 @@ textarea.fi{height:auto;padding:11px 14px;resize:vertical;min-height:70px}
     <div style="padding:16px 16px 4px" id="d-sum">
       <div class="empty"><div class="spin" style="width:28px;height:28px;margin:0 auto 10px"></div><div class="empty-t" style="color:var(--g6)">กำลังโหลด...</div></div>
     </div>
-    <div class="ver">Rattana EasyShip v7.0 · 2026-12-01</div>
+    <div class="ver">Rattana EasyShip v7.1 · 2026-12-07</div>
   </div>
   <div class="bnav" data-nav="home"></div>
 </div>
@@ -1015,6 +1015,59 @@ function loadPackMap(){
   });
 }
 
+// ═══ คลัง: แต่ละเครื่องเลือกคลังของตัวเอง (ใบเช็ควันเดียวมีหลายคลังได้) ═══
+var _DBALL={},_WHS=[],_whAsked=false;
+function _whPref(){try{return localStorage.getItem('re_wh')||'';}catch(e){return '';}}
+function myWh(){var w=_whPref();return w==='ALL'?'':w;}          // '' = ทุกคลัง
+function _whApply(all,quiet){
+  _DBALL=all||{};
+  var set={};
+  Object.keys(_DBALL).forEach(function(k){(_DBALL[k].items||[]).forEach(function(it){var w=it.wh||_DBALL[k].wh||'';if(w)set[w]=1;});});
+  _WHS=Object.keys(set).sort();
+  var w=myWh(),out={};
+  Object.keys(_DBALL).forEach(function(k){
+    var o=_DBALL[k];
+    if(!w){out[k]=o;return;}
+    var its=(o.items||[]).filter(function(it){return (it.wh||o.wh||'')===w;});
+    if(!its.length)return;
+    if(its.length===o.items.length){out[k]=o;return;}
+    var c={};for(var x in o)c[x]=o[x];c.items=its;c.wh=w;out[k]=c;   // ออเดอร์ที่มีสินค้าหลายคลัง → เห็นเฉพาะส่วนของคลังนี้
+  });
+  _whLabel();
+  if(!quiet&&_WHS.length>1&&!_whPref()&&!_whAsked){_whAsked=true;setTimeout(openWhPick,300);}
+  return out;
+}
+function _whLabel(){
+  var w=myWh(),multi=_WHS.length>1;
+  var t=w?('📍 คลัง '+w):(multi?'📍 ทุกคลัง ('+_WHS.join(' + ')+')':(_WHS[0]?'📍 คลัง '+_WHS[0]:'📍 คลัง'));
+  TXT('d-loc',t+(multi||w?' ▾':''));
+  TXT('d-sub',w?('คลัง '+w+(multi?' · ใบเช็ควันนี้มี '+_WHS.join(', '):'')):(multi?'ทุกคลัง — แตะ 📍 เพื่อเลือกคลัง':(_WHS[0]?'คลัง '+_WHS[0]:'')));
+}
+function openWhPick(){
+  var cnt={};
+  Object.keys(_DBALL).forEach(function(k){var seen={};(_DBALL[k].items||[]).forEach(function(it){var w=it.wh||_DBALL[k].wh||'';if(w&&!seen[w]){seen[w]=1;cnt[w]=(cnt[w]||0)+1;}});});
+  var w=_whPref();
+  TXT('bs-t','📍 เลือกคลังของเครื่องนี้');TXT('bs-sub','แอปจะแสดงเฉพาะออเดอร์และการเช็คของคลังที่เลือก');
+  var opts=_WHS.slice();if(w&&w!=='ALL'&&opts.indexOf(w)<0)opts.push(w);
+  var h=opts.map(function(x){
+    return '<div class="card lrow" style="cursor:pointer'+(w===x?';border:2px solid var(--gd)':'')+'" onclick="setWh(\''+esc(x)+'\')"><div class="lrow-m"><div class="lrow-t">คลัง '+esc(x)+'</div><div class="lrow-s">'+(cnt[x]||0)+' ออเดอร์วันนี้</div></div>'+(w===x?'<span class="cbdg" style="background:#D9F0E2">เลือกอยู่</span>':'')+'</div>';
+  }).join('');
+  h+='<div class="card lrow" style="cursor:pointer'+(w==='ALL'?';border:2px solid var(--gd)':'')+'" onclick="setWh(\'ALL\')"><div class="lrow-m"><div class="lrow-t">ทุกคลัง</div><div class="lrow-s">'+Object.keys(_DBALL).length+' ออเดอร์ · สำหรับผู้ดูแล</div></div>'+(w==='ALL'?'<span class="cbdg" style="background:#D9F0E2">เลือกอยู่</span>':'')+'</div>';
+  h+='<div class="note info" style="margin-top:6px">จำค่าไว้ในเครื่องนี้ เปลี่ยนได้ทุกเมื่อโดยแตะ 📍 ที่หน้าหลัก</div>';
+  $('bs-body').innerHTML=h;$('bs').style.display='flex';
+}
+function setWh(w){
+  try{localStorage.setItem('re_wh',w);}catch(e){}
+  closeBs();
+  DB=_whApply(_DBALL,true);
+  _keptN=Object.keys(DB).filter(function(k){return DB[k].kept;}).length;
+  updateStats();renderDash();renderOList();renderOStats();
+  try{if($('s-check').classList.contains('on'))openCheck();}catch(e){}
+  try{if($('s-ship').classList.contains('on'))renderShip();renderShipPreview();}catch(e){}
+  toast(w==='ALL'?'แสดงทุกคลัง':'แสดงเฉพาะคลัง '+w,'ok');
+  doRefresh();
+}
+
 // ═══ PARSE GVIZ ════════════════════════════════════════════
 function parseGviz(j){
   var cols=j.table.cols||[],rows=j.table.rows||[];
@@ -1032,7 +1085,8 @@ function parseGviz(j){
       var sv=lsGet(oNum)||lsGet(oRaw);
       nDB[oNum]={num:oNum,date:s(idx('วันที่ใบจอง',0)),store:s(idx('ชื่อร้านค้า',3)),code:s(idx('รหัสร้านค้า',2)),wh:s(idx('คลัง',5)),items:[],status:sv||(DB[oNum]&&DB[oNum].status)||'pending'};
     }
-    var ex=nDB[oNum].items.find(function(x){return x.bc===bc;});
+    var iwh=s(idx('คลัง',5));
+    var ex=nDB[oNum].items.find(function(x){return x.bc===bc&&(x.wh||'')===iwh;});
     if(ex){var rq2=n(idx('จำนวนชิ้น',9));ex.pieces+=rq2;ex.qty+=ex.pcs>1?Math.round(rq2/ex.pcs):rq2;}
     else{
       var rq=n(idx('จำนวนชิ้น',9)),us=s(idx('หน่วยนับ',8));
@@ -1042,15 +1096,14 @@ function parseGviz(j){
       var lm=us.match(/^([^\dxX×]+)/);var ul=(lm?lm[1]:'').trim()||'ลัง';
       var ucm=us.match(/(CS|PA|EA|BP)/i);var ucode=ucm?ucm[1].toUpperCase():'';
       var oi=DB[oNum]&&DB[oNum].items&&DB[oNum].items.find(function(x){return x.bc===bc;});
-      nDB[oNum].items.push({bc:bc,name:s(idx('ชื่อสินค้า',7)),unit:ul,ucode:ucode,qty:cases,pieces:rq,pcs:pcs,price:n(idx('ราคา',10)),pack:_cell(s(idx('วิธีแพ็คสินค้า',12))),img1:_cell(s(idx('รูปภาพสินค้า 1',13))),img2:_cell(s(idx('รูปภาพสินค้า 2',14))),sc:(oi&&oi.sc)||0,status:(oi&&oi.status)||'pending'});
+      nDB[oNum].items.push({wh:iwh,bc:bc,name:s(idx('ชื่อสินค้า',7)),unit:ul,ucode:ucode,qty:cases,pieces:rq,pcs:pcs,price:n(idx('ราคา',10)),pack:_cell(s(idx('วิธีแพ็คสินค้า',12))),img1:_cell(s(idx('รูปภาพสินค้า 1',13))),img2:_cell(s(idx('รูปภาพสินค้า 2',14))),sc:(oi&&oi.sc)||0,status:(oi&&oi.status)||'pending'});
     }
   });
   var nArc=0;
   Object.keys(_arcSet).forEach(function(k){if(nDB[k]){nDB[k].kept=true;nArc++;}});
   _keptN=nArc+_mergeDayOrders(nDB);
-  DB=nDB;
-  var f=Object.values(DB)[0];
-  if(f&&f.wh){TXT('d-loc','📍 คลัง '+f.wh);TXT('d-sub','คลัง '+f.wh);}
+  DB=_whApply(nDB);
+  _keptN=Object.keys(DB).filter(function(k){return DB[k].kept;}).length;
   _hasData=true;
   _fillPacks();
   if(_packMissing())loadPackMap();
@@ -1149,9 +1202,7 @@ function _paintCache(){
   try{
     var c=JSON.parse(localStorage.getItem(_odKey())||'null');
     if(!c||typeof c!=='object'||!Object.keys(c).length)return;
-    DB=c;_hasData=true;
-    var f=DB[Object.keys(DB)[0]];
-    if(f&&f.wh){TXT('d-loc','📍 คลัง '+f.wh);}
+    DB=_whApply(c,true);_hasData=true;
     TXT('d-sub','กำลังอัปเดตข้อมูลล่าสุด...');
     updateStats();renderDash();renderOList();renderOStats();
   }catch(e){}
@@ -1352,7 +1403,7 @@ function _thDate(ymd){
   return dy[d.getDay()]+' '+d.getDate()+' '+mo[d.getMonth()]+' '+String(d.getFullYear()+543).slice(2);
 }
 function openChkHist(){
-  TXT('bs-t','📅 ประวัติเช็คสินค้าออก');TXT('bs-sub','7 วันล่าสุด');
+  TXT('bs-t','📅 ประวัติเช็คสินค้าออก'+(myWh()?' · '+myWh():''));TXT('bs-sub','7 วันล่าสุด');
   $('bs-body').innerHTML='<div class="empty"><div class="spin" style="width:28px;height:28px;margin:0 auto 10px"></div><div class="empty-t">กำลังโหลดประวัติ...</div></div>';
   $('bs').style.display='flex';
   var today=_ckDate(),from=_ymdAdd(today,-6);
@@ -1367,6 +1418,7 @@ function openChkHist(){
     ((T[0]||{}).rows||[]).forEach(function(r){
       var c=r.c||[],d=_gvDate(c[0]);if(d<from||d>today)return;
       var bc=c[1]&&c[1].v!=null?String(c[1].v).trim():'';if(!bc)return;
+      var rw=c[4]&&c[4].v!=null?String(c[4].v).trim():'';if(rw&&myWh()&&rw!==myWh())return;
       day(d).cnt[bc]=c[2]&&c[2].v!=null?(parseInt(c[2].v)||0):0;
     });
     var sh=T[1];
@@ -1374,6 +1426,7 @@ function openChkHist(){
       (sh.rows||[]).forEach(function(r){
         var c=r.c||[],d=_gvDate(c[0]);if(d<from||d>today)return;
         var bc=c[1]&&c[1].v!=null?String(c[1].v).trim():'',n=c[2]&&c[2].v!=null?(parseInt(c[2].v)||0):0;
+        var rw=c[4]&&c[4].v!=null?String(c[4].v).trim():'';if(rw&&myWh()&&rw!==myWh())return;
         if(!bc)return;if(n>0)day(d).short[bc]=n;else delete day(d).short[bc];
       });
     }
@@ -1382,13 +1435,14 @@ function openChkHist(){
     if(ar&&ar.cols&&String(ar.cols[0].label||'').trim()==='วันที่เก็บ'){
       var lab=ar.cols.map(function(c){return String(c.label||'').trim();});
       function ix(n,f){var i=lab.indexOf(n);return i<0?f:i;}
-      var oI=ix('หมายเลขคำสั่งซื้อ',12),bI=ix('บาร์โคดสินค้า',7),nI=ix('ชื่อสินค้า',8),uI=ix('หน่วยนับ',9),qI=ix('จำนวนชิ้น',10);
+      var oI=ix('หมายเลขคำสั่งซื้อ',12),bI=ix('บาร์โคดสินค้า',7),nI=ix('ชื่อสินค้า',8),uI=ix('หน่วยนับ',9),qI=ix('จำนวนชิ้น',10),wI=ix('คลัง',6);
       var seen={};
       (ar.rows||[]).forEach(function(r){
         var c=r.c||[];function g(i){var x=c[i];return x&&x.v!=null?String(x.f||x.v).trim():'';}
         var sig=c.map(function(x){return x&&x.v!=null?String(x.v):'';}).join('\u0001');if(seen[sig])return;seen[sig]=1;
         var d=g(0),bc=g(bI),on=_normOrder(g(oI));
         if(!d||!bc||bc.length<6||on.length<6||lsGet(on)==='removed')return;
+        if(myWh()&&g(wI)&&g(wI)!==myWh())return;
         var us=g(uI),rq=parseFloat(g(qI).replace(/,/g,''))||0;
         var um=us.match(/[xX×](\d+)/)||us.match(/(\d+)/),pcs=um?parseInt(um[1]):1;
         var lm=us.match(/^([^\dxX×]+)/);
@@ -1899,7 +1953,7 @@ function _ckDate(){
   var d=new Date();
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 }
-function _ckKey(){return 're_check_'+_ckDate();}
+function _ckKey(){return 're_check_'+_ckDate()+(myWh()?'_'+myWh():'');}
 
 function _loadCheckLocal(){
   try{_checkCounts=JSON.parse(localStorage.getItem(_ckKey())||'{}');}
@@ -1932,6 +1986,8 @@ function _loadCheckRemote(cb){
           // gviz may return date as "Date(yyyy,m,d)"
           var m=dt.match(/Date\((\d+),(\d+),(\d+)/);
           if(m)dt=m[1]+'-'+String(parseInt(m[2])+1).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
+          var rw=c[4]&&c[4].v!=null?String(c[4].v).trim():'';
+          if(rw&&myWh()&&rw!==myWh())return;   // แถวของคลังอื่น
           if(dt===today&&bc)remote[bc]=ct;
         });
         _checkCounts=remote;
@@ -1947,12 +2003,12 @@ function _saveCheckRemote(bc,count){
   if(!GAS)return;
   fetch(GAS,{
     method:'POST',mode:'no-cors',
-    body:JSON.stringify({action:'saveCheck',date:_ckDate(),bc:bc,count:count})
+    body:JSON.stringify({action:'saveCheck',date:_ckDate(),bc:bc,count:count,wh:myWh()})
   }).catch(function(){});
 }
 
 // ── ของขาด (แจ้งจำนวนที่ขาด ต่อวัน) ──
-function _shKey(){return 're_short_'+_ckDate();}
+function _shKey(){return 're_short_'+_ckDate()+(myWh()?'_'+myWh():'');}
 function _loadShortLocal(){
   try{_shortCounts=JSON.parse(localStorage.getItem(_shKey())||'{}');}catch(e){_shortCounts={};}
 }
@@ -1983,6 +2039,8 @@ function _loadShortRemote(cb){
           if(m)dt=m[1]+'-'+String(parseInt(m[2])+1).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0');
           var bc=c[1]&&c[1].v!=null?String(c[1].v).trim():'';
           var n=c[2]&&c[2].v!=null?(parseInt(c[2].v)||0):0;
+          var rw=c[4]&&c[4].v!=null?String(c[4].v).trim():'';
+          if(rw&&myWh()&&rw!==myWh())return;   // แถวของคลังอื่น
           if(dt===today&&bc)remote[bc]=n;   // แถวล่าสุดชนะ
         });
         Object.keys(remote).forEach(function(bc){if(remote[bc]>0)_shortCounts[bc]=remote[bc];else delete _shortCounts[bc];});
@@ -2001,7 +2059,7 @@ function setShort(bc,n){
   var prods=_buildProds(),p=prods[bc];if(!p)return;
   if(n>0)_shortCounts[bc]=n;else delete _shortCounts[bc];
   _saveShortLocal();
-  if(GAS)fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'saveShort',date:_ckDate(),bc:bc,short:n})}).catch(function(){});
+  if(GAS)fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'saveShort',date:_ckDate(),bc:bc,short:n,wh:myWh()})}).catch(function(){});
   if(n>0){toast('⚠ แจ้งขาด '+p.name+' '+n+' '+p.unit,'err');vibr([60]);}
   else toast('ยกเลิกแจ้งขาด '+p.name,'ok');
   renderCheck();
@@ -2109,7 +2167,7 @@ function hdCheckAdd(bc,n){
   if(sh0>maxSh){
     if(maxSh>0)_shortCounts[bc]=maxSh;else delete _shortCounts[bc];
     _saveShortLocal();
-    if(GAS)fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'saveShort',date:_ckDate(),bc:bc,short:maxSh})}).catch(function(){});
+    if(GAS)fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'saveShort',date:_ckDate(),bc:bc,short:maxSh,wh:myWh()})}).catch(function(){});
   }
   var p=prods[bc],sc=_checkCounts[bc];
   if(sc===p.qty){toast('✓ '+p.name+' ครบ ('+sc+'/'+p.qty+')','ok');playOk();vibr([100]);}
@@ -2119,13 +2177,13 @@ function hdCheckAdd(bc,n){
 }
 
 function resetCheck(){
-  if(!confirm('รีเซ็ตการเช็คทั้งหมดของวันนี้ (ทุกเครื่อง)?'))return;
+  if(!confirm('รีเซ็ตการเช็คทั้งหมดของวันนี้'+(myWh()?' ของคลัง '+myWh():'')+' (ทุกเครื่อง)?'))return;
   _checkCounts={};_saveCheckLocal();
   _shortCounts={};_saveShortLocal();
   // รีเซ็ตบน Sheet ด้วย (ทุกเครื่องจะ sync)
   if(GAS){
-    fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'resetCheck',date:_ckDate()})}).catch(function(){});
-    fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'resetShort',date:_ckDate()})}).catch(function(){});
+    fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'resetCheck',date:_ckDate(),wh:myWh()})}).catch(function(){});
+    fetch(GAS,{method:'POST',mode:'no-cors',body:JSON.stringify({action:'resetShort',date:_ckDate(),wh:myWh()})}).catch(function(){});
   }
   renderCheck();
   toast('รีเซ็ตเรียบร้อย','ok');
@@ -2220,10 +2278,19 @@ function _shipLoadRemote(cb){
     done();
   }).catch(function(){clearTimeout(tmr);done();});
 }
+// ใบปะของคลังนี้: ป้าย [Wx] หน้าชื่อไฟล์ (ใส่ตอนอัปโหลด) หรือออเดอร์อยู่ในคลังนี้
+function _shipMine(r){
+  var w=myWh();if(!w)return true;
+  var m=String(r.f||'').match(/^\[([^\]]+)\]/);
+  if(m)return m[1]===w;
+  if(r.o&&_DBALL[r.o]&&!DB[r.o])return false;   // ออเดอร์ของคลังอื่น
+  return true;
+}
 function _shipGroups(){
   var by={},names=[],total=0,notInSheet=[],noOrder=0,have={};
   Object.keys(SHIP).forEach(function(k){
     var r=SHIP[k],c=r.c||'ไม่ระบุ';
+    if(!_shipMine(r))return;
     if(!by[c]){by[c]=[];names.push(c);}
     by[c].push(r);total++;
     if(r.o){have[r.o]=1;if(!DB[r.o])notInSheet.push(r);}else noOrder++;
@@ -2232,7 +2299,7 @@ function _shipGroups(){
   var noLabel=Object.keys(DB).filter(function(k){return !have[k];});
   // Amaze: ใบปะมีแต่เลขแพ็กเกจ (PNP-ORD…) ไม่มีเลขคำสั่งซื้อแบบใบเช็ค → จับคู่ "ตามจำนวน"
   // ถ้าใบปะ Amaze = ออเดอร์ Amaze ในใบเช็คที่ยังไม่มีใบปะ และไปค่ายเดียวกันหมด ถือว่าออเดอร์เหล่านั้นไปค่ายนั้น
-  var amzL=[];Object.keys(SHIP).forEach(function(k){var r=SHIP[k];if(!r.o&&/amaze/i.test(r.p||''))amzL.push(r);});
+  var amzL=[];Object.keys(SHIP).forEach(function(k){var r=SHIP[k];if(!r.o&&/amaze/i.test(r.p||'')&&_shipMine(r))amzL.push(r);});
   var amzO=noLabel.filter(function(k){return /amaze/i.test(DB[k].store||'');});
   var amz={labels:amzL.length,orders:amzO.length,ok:false,carrier:''};
   if(amzL.length&&amzL.length===amzO.length){
@@ -2455,7 +2522,7 @@ function shipSavePend(){
   P.recs.forEach(function(r){
     if(r.empty&&!r.o&&!r.t)return;
     var key=r.o||(r.t?'T:'+r.t:'');if(!key)return;
-    var rec={o:r.o||'',p:r.p||'',c:r.c||'ไม่ระบุ',t:r.t||'',f:r.f||'',ref:r.ref||''};
+    var rec={o:r.o||'',p:r.p||'',c:r.c||'ไม่ระบุ',t:r.t||'',f:(myWh()?'['+myWh()+'] ':'')+(r.f||''),ref:r.ref||''};
     SHIP[key]=rec;rows.push(rec);
   });
   _shipSaveLocal();_shipPend=null;renderPend();renderShip();renderShipPreview();
