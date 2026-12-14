@@ -10,7 +10,7 @@
 <link rel="icon" type="image/png" sizes="64x64" href="assets/easyship-icon-64.png">
 <link rel="apple-touch-icon" href="assets/easyship-icon-180.png">
 <link rel="manifest" href="rattana-easyship.webmanifest">
-<title>Rattana EasyShip v7.2</title>
+<title>Rattana EasyShip v7.3</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700;800&family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -550,7 +550,7 @@ textarea.fi{height:auto;padding:11px 14px;resize:vertical;min-height:70px}
     <div style="padding:16px 16px 4px" id="d-sum">
       <div class="empty"><div class="spin" style="width:28px;height:28px;margin:0 auto 10px"></div><div class="empty-t" style="color:var(--g6)">กำลังโหลด...</div></div>
     </div>
-    <div class="ver">Rattana EasyShip v7.2 · 2026-12-09</div>
+    <div class="ver">Rattana EasyShip v7.3 · 2026-12-14</div>
   </div>
   <div class="bnav" data-nav="home"></div>
 </div>
@@ -2396,12 +2396,38 @@ function parseLabel(tx,fn,noFile){
   }
   return r;
 }
+// รุ่นของเบราว์เซอร์ในเครื่อง (ไว้บอกในข้อความ error ว่าติดที่เครื่องไหน)
+function _uaShort(){
+  var u=navigator.userAgent||'',m;
+  var os=(m=u.match(/Android [\d.]+/))?m[0]:(m=u.match(/iPhone OS [\d_]+/))?m[0].replace(/_/g,'.'):(/Windows/.test(u)?'Windows':'');
+  var br=(m=u.match(/(Chrome|CriOS|Firefox|Version)\/(\d+)/))?(m[1]==='Version'?'Safari ':m[1]+' ')+m[2]:'';
+  return (os+' · '+br).replace(/^ · | · $/g,'')||u.slice(0,60);
+}
+// ใส่เวลาจำกัดให้ promise — กันหน้าจอค้าง "กำลังอ่าน" ไม่จบ
+function _tmo(p,ms,what){
+  return new Promise(function(res,rej){
+    var t=setTimeout(function(){rej(new Error((what||'งาน')+' เกินเวลา '+Math.round(ms/1000)+' วิ'));},ms);
+    p.then(function(v){clearTimeout(t);res(v);},function(e){clearTimeout(t);rej(e);});
+  });
+}
+function _pdfFail(msg){
+  $('sh-prog').innerHTML='<div class="note bad">อ่านใบปะไม่สำเร็จ: '+esc(msg)
+    +'<br><span style="opacity:.75">เครื่องนี้: '+esc(_uaShort())+' — ลองใหม่ หรือแจ้งผู้ดูแลพร้อมข้อความนี้</span></div>';
+}
+var PDFJS_BASE='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/legacy/build/';   // รุ่น legacy: รองรับเบราว์เซอร์/แฮนด์เฮลด์รุ่นเก่า
 function loadPdfJs(cb){
   if(window.pdfjsLib){cb();return;}
+  var done=false;
+  var t=setTimeout(function(){if(done)return;done=true;_pdfFail('โหลดตัวอ่าน PDF ไม่ทันใน 30 วิ (อินเทอร์เน็ตช้า?)');},30000);
   var s=document.createElement('script');
-  s.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-  s.onload=function(){window.pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';cb();};
-  s.onerror=function(){$('sh-prog').innerHTML='<div class="note bad">โหลดตัวอ่าน PDF ไม่ได้ — เช็คอินเทอร์เน็ตแล้วลองใหม่</div>';};
+  s.src=PDFJS_BASE+'pdf.min.js';
+  s.onload=function(){
+    if(done)return;done=true;clearTimeout(t);
+    if(!window.pdfjsLib||!window.pdfjsLib.getDocument){_pdfFail('เบราว์เซอร์ในเครื่องนี้เก่าเกินไปสำหรับตัวอ่าน PDF');return;}
+    try{window.pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_BASE+'pdf.worker.min.js';}catch(e){}
+    cb();
+  };
+  s.onerror=function(){if(done)return;done=true;clearTimeout(t);_pdfFail('โหลดตัวอ่าน PDF ไม่ได้ — เช็คอินเทอร์เน็ตแล้วลองใหม่');};
   document.head.appendChild(s);
 }
 function onPdf(ev){
@@ -2454,13 +2480,13 @@ function readPdfs(files){
     if(fi>=files.length){finish();return;}
     var file=files[fi++];
     $('sh-prog').innerHTML='<div class="note info">⏳ กำลังอ่าน '+esc(file.name)+' ('+fi+'/'+files.length+')</div>';
-    _readBuf(file).then(function(buf){return window.pdfjsLib.getDocument({data:buf}).promise;}).then(function(pdf){
+    _tmo(_readBuf(file).then(function(buf){return window.pdfjsLib.getDocument({data:buf}).promise;}),60000,'เปิดไฟล์').then(function(pdf){
       var pn=1;
       function nextPage(){
         if(pn>pdf.numPages){nextFile();return;}
         var cur=pn++;
         var page=null;
-        pdf.getPage(cur).then(function(pg){page=pg;return pg.getTextContent();}).then(function(tc){
+        _tmo(pdf.getPage(cur).then(function(pg){page=pg;return pg.getTextContent();}),25000,'อ่านหน้า '+cur).then(function(tc){
           var tx=tc.items.map(function(i){return i.str;}).join(' ');
           var r=parseLabel(tx,file.name,true);r.f=file.name;r.pg=cur;r.empty=tx.replace(/\s/g,'').length<20;
           function keep(){
@@ -2470,17 +2496,18 @@ function readPdfs(files){
           if(r.t||!page){keep();return;}
           // ไม่มีเลขพัสดุในข้อความ (เช่น Lazada — ส่วนขนส่งเป็นรูป) → อ่าน QR/บาร์โค้ดจากหน้ากระดาษ (~3 วิ/หน้า)
           $('sh-prog').innerHTML='<div class="note info">⏳ กำลังอ่านบาร์โค้ดขนส่ง '+esc(file.name)+' · หน้า '+cur+'/'+pdf.numPages+'</div>';
-          _labelCodes(page).then(function(codes){
+          _tmo(_labelCodes(page),30000,'อ่านบาร์โค้ด').catch(function(){return [];}).then(function(codes){
             if(codes.length){var r2=parseLabel(codes.join(' '),'',true);if(r2.t){r.t=r2.t;r.c=r2.c;r.byCode=1;}}
             keep();
           });
         }).catch(function(){recs.push({p:'',o:'',t:'',c:'',f:file.name,pg:cur,empty:true});pages++;nextPage();});
       }
       nextPage();
-    }).catch(function(){fails.push(file.name);nextFile();});
+    }).catch(function(e){fails.push(file.name+' ('+((e&&e.message)||'เปิดไม่ได้')+')');nextFile();});
   }
   function finish(){
-    $('sh-prog').innerHTML=fails.length?'<div class="note bad">อ่านไฟล์ไม่ได้: '+esc(fails.join(', '))+'</div>':'';
+    if(fails.length)_pdfFail('อ่านไฟล์ไม่ได้ '+fails.join(', '));else $('sh-prog').innerHTML='';
+    if(!recs.length){_shipPend=null;renderPend();return;}
     _shipPend={recs:recs,pages:pages,files:files.length-fails.length};
     renderPend();
   }
