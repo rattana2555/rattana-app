@@ -436,7 +436,7 @@ body.sales-only .content{padding-bottom:40px}
 <header class="hero ext" id="hero">
   <div class="hero-top">
     <div class="lg"><img src="rattana-oos-line-icon.svg" alt=""></div>
-    <div class="brand"><b>Rattana OOS Notify</b><small>v1.80 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
+    <div class="brand"><b>Rattana OOS Notify</b><small>v1.81 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
     <nav class="tab-nav">
       <button class="tab-btn active" data-tab="prep" onclick="showTab('prep')">วันนี้</button>
       <button class="tab-btn" data-tab="sales" onclick="showTab('sales')">ร้านของเซลล์ <span class="cnt hidden" id="slCnt"></span></button>
@@ -559,6 +559,10 @@ body.sales-only .content{padding-bottom:40px}
           <div><b>เตรียมรายการเองทุกรอบ</b><div class="note">ดึง Check Out.xlsx แล้วส่งทุกร้านที่มี UID — ไม่ต้องเปิดแอปกดบันทึก (ปิด = ส่งเฉพาะร้านที่กดบันทึกเข้าคิวเอง)</div></div>
           <label class="switch"><input type="checkbox" id="schAuto" onchange="schedDirty()"><span></span></label>
         </div>
+        <div class="sch-row">
+          <div><b>ส่งใบจองไม่มีบิลอัตโนมัติ (รอบสุดท้าย)</b><div class="note">รอบสุดท้ายของวัน: ใบจองที่จัดรถส่งวันนี้ (ไฟล์จัดรถ) แต่ไม่มีบิล ส่ง LINE ให้ร้านที่มี UID เอง · ส่งแล้วไม่ส่งซ้ำ · ใบที่ไม่พบในไฟล์จัดรถยังต้องกดส่งเอง</div></div>
+          <label class="switch"><input type="checkbox" id="schNb" onchange="schedDirty()"><span></span></label>
+        </div>
         <div class="sch-sec">🧾 ส่งของบิลวันไหน</div>
         <div class="chips" id="schDays"></div>
         <div class="sch-sec">🚫 ร้านที่ไม่ส่ง LINE <span class="note" id="schCfgLink" style="font-weight:500"></span></div>
@@ -640,7 +644,7 @@ body.sales-only .content{padding-bottom:40px}
 </div>
 
 <script>
-const APP_VERSION = '1.80';
+const APP_VERSION = '1.81';
 const AUTH_CONFIG = {
   clientId: '615875645128-gasjjvkt6lu8g449cbnhl40k1pu25r0b.apps.googleusercontent.com',
   usersSheetId: '1M6HdISsLN684qRWyQ73CA4AmUzmYtZaOlffDJXZZIXQ',
@@ -1379,7 +1383,7 @@ function renderPrep() {
   if (nb.length && !S.grp) {
     const shut = S.secShut && S.secShut.nb;
     if (!list.length) html = '';
-    html += `<div class="zone nb"><div class="sec-head nb" onclick="toggleSec('nb')">📄 ใบจองไม่มีบิล<span class="sec-n">${nb.length} ใบ</span><span class="note">เลยวันส่งแล้วแต่ไม่มีบิลอ้างถึง${isSend ? ' (3 วันล่าสุด)' : ''} — อาจขาดทั้งใบหรือยกเลิก · ระบบไม่ส่งเอง ตรวจแล้วคัดลอก/แชร์ส่งเอง</span><span class="sec-x">${shut ? '▸ แสดง' : '▾ ซ่อน'}</span></div>`;
+    html += `<div class="zone nb"><div class="sec-head nb" onclick="toggleSec('nb')">📄 ใบจองไม่มีบิล<span class="sec-n">${nb.length} ใบ</span><span class="note">เลยวันส่งแล้วแต่ไม่มีบิลอ้างถึง${isSend ? ' (3 วันล่าสุด)' : ''} — อาจขาดทั้งใบหรือยกเลิก · ${S.gas && S.gas.nbAuto !== false ? 'ใบที่จัดรถแล้ว ระบบส่ง LINE เองรอบสุดท้ายของวันส่ง · ใบอื่นตรวจแล้วกดส่งเอง' : 'ตรวจแล้วกดส่ง LINE / คัดลอก / แชร์เอง'}</span><span class="sec-x">${shut ? '▸ แสดง' : '▾ ซ่อน'}</span></div>`;
     // v1.75: 4 กรอบ = (จัดรถแล้ว / ไม่พบในไฟล์จัดรถ) × (มี LINE / ยังไม่มี UID)
     const box = (arr, cls, t, note) => arr.length ? `<div class="nb-box ${cls}"><div class="nb-sub">${t}<span class="sec-n">${arr.length} ใบ</span><span class="note">${note}</span></div><div class="zone-grid">${arr.map(nbCard).join('')}</div></div>` : '';
     const kdY = nb.filter(x => nbKd(x)), kdN = nb.filter(x => !nbKd(x)), u = x => S.uid[x.cusId], nu = x => !S.uid[x.cusId];
@@ -2013,6 +2017,7 @@ function renderSched() {
   if (_schedDirty) return;
   $('schEnabled').checked = !!S.gas.enabled;
   $('schAuto').checked = S.gas.auto !== false;
+  $('schNb').checked = S.gas.nbAuto !== false;
   S.schDays = new Set(S.gas.days || ['today', 'tomorrow']);
   S.schExcl = (S.gas.exclude || [...EXCLUDE_CUS]).slice();
   drawTimes(); drawSchOpts();
@@ -2023,6 +2028,8 @@ function renderSched() {
     l ? `ส่งล่าสุด ${thDateTime(l.at)} (${esc(l.round || '-')}) · สำเร็จ ${l.sent} · ล้มเหลว ${l.failed} · ไม่มี UID ${l.noUid}` : 'ยังไม่เคยส่ง',
     l && l.auto ? (l.auto.error ? `<span style="color:var(--danger)">เตรียมรายการอัตโนมัติไม่สำเร็จ: ${esc(l.auto.error)}</span>`
       : `เตรียมรายการอัตโนมัติ: บิล ${esc(String(l.auto.date || '').split(',').filter(Boolean).map(thDate).join(' + ') || '-')} · ร้านมี UID ${l.auto.stores || 0} · ใหม่ ${l.auto.added || 0} · เปลี่ยน ${l.auto.changed || 0} · เหมือนเดิม ${l.auto.same || 0}`) : '',
+    l && l.nobill ? (l.nobill.error ? `<span style="color:var(--danger)">ใบจองไม่มีบิล (อัตโนมัติ) ไม่สำเร็จ: ${esc(l.nobill.error)}</span>`   // v1.81
+      : `ใบจองไม่มีบิล (จัดรถส่ง ${esc(thDate(l.nobill.date || ''))}): พบ ${l.nobill.found || 0} ใบ · ส่งแล้ว ${l.nobill.sent || 0} · เคยส่งแล้ว ${l.nobill.already || 0} · ไม่มี UID ${l.nobill.noUid || 0} · ล้มเหลว ${l.nobill.failed || 0}`) : '',
   ].filter(Boolean).join('<br>');
 }
 function drawTimes() {
@@ -2085,7 +2092,7 @@ async function saveSchedule() {
   showSpinner('กำลังบันทึกเวลาส่ง...');
   try {
     _schedDirty = false;
-    const st = await gas('setSchedule', { times, enabled: $('schEnabled').checked, auto: $('schAuto').checked, days: [...S.schDays], exclude: S.schExcl,
+    const st = await gas('setSchedule', { times, enabled: $('schEnabled').checked, auto: $('schAuto').checked, nbAuto: $('schNb').checked, days: [...S.schDays], exclude: S.schExcl,
       excludeNames: Object.fromEntries(S.schExcl.map(id => [id, (S.raw.find(r => r.cusId === id) || {}).cusName || ''])) });
     applyState(st);
     if (!st.days) showToast('บันทึกเวลาแล้ว — แต่หลังบ้านยังเป็นรุ่นเก่า ค่าวันที่/ร้านที่ไม่ส่ง ยังไม่ถูกบันทึก', 'warning');

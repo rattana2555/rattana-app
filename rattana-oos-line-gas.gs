@@ -13,7 +13,7 @@
  * ครั้งแรก: เลือกฟังก์ชัน oosSetup → Run → อนุญาตสิทธิ์ → ดู Log จะได้ "รหัสแอป" ไปใส่ในแอป
  */
 
-var OOS_VERSION = '1.29';
+var OOS_VERSION = '1.30';
 var OOS_TZ = 'Asia/Bangkok';
 var OOS_QUEUE = 'คิวส่งแอป';
 var OOS_HEAD = ['id', 'วันส่ง', 'รหัสร้านค้า', 'ชื่อร้านค้า', 'คลัง', 'บิล', 'เซลล์ผู้ดูแล',
@@ -144,7 +144,7 @@ function oosCfg_() {
     var p = oosProps_(), ex = p.getProperty('OOS_EXCLUDE');
     var c0 = {
       times: oosNormTimes_(String(p.getProperty('OOS_TIMES') || '13:00,18:00').split(',')),
-      enabled: p.getProperty('OOS_ENABLED') === '1', auto: p.getProperty('OOS_AUTO') !== '0',
+      enabled: p.getProperty('OOS_ENABLED') === '1', auto: p.getProperty('OOS_AUTO') !== '0', nbAuto: p.getProperty('OOS_NB_AUTO') !== '0',
       days: String(p.getProperty('OOS_DAYS') || 'today,tomorrow').split(','),
       exclude: String(ex == null ? '7500000000' : ex).split(',').filter(String).map(function (id) {
         return { id: id, name: id === '7500000000' ? 'ร้าน หน้าร้าน' : '', at: '' };
@@ -153,7 +153,7 @@ function oosCfg_() {
     oosCfgWrite_(c0, 'ย้ายจากค่าเดิม');
     return oosCfgCache_ = c0;
   }
-  var v = sh.getDataRange().getDisplayValues(), c = { times: [], enabled: true, auto: true, days: [], exclude: [] }, inEx = false;
+  var v = sh.getDataRange().getDisplayValues(), c = { times: [], enabled: true, auto: true, nbAuto: true, days: [], exclude: [] }, inEx = false;
   v.forEach(function (r) {
     var k = String(r[0]).trim(), val = String(r[1]).trim();
     if (!k) return;
@@ -162,6 +162,7 @@ function oosCfg_() {
     if (k === 'เวลาส่ง') c.times = oosNormTimes_(val.split(/[,\s]+/));
     else if (k === 'ส่งอัตโนมัติ') c.enabled = !oosIsOff_(val);
     else if (k === 'เตรียมรายการเอง') c.auto = !oosIsOff_(val);
+    else if (k === OOS_NB_ROW) c.nbAuto = !oosIsOff_(val);   // v1.30
     else if (k === 'รหัสแอป') c.key = val.replace(/\s/g, '');
     else if (k === 'บิลที่ส่ง') c.days = (/วันนี้|today/i.test(val) ? ['today'] : []).concat(/พรุ่งนี้|tomorrow/i.test(val) ? ['tomorrow'] : []);
   });
@@ -176,6 +177,7 @@ function oosCfgWrite_(c, by) {
     ['เวลาส่ง', c.times.join(', '), 'เช่น 13:00, 18:30'],
     ['ส่งอัตโนมัติ', c.enabled ? 'เปิด' : 'ปิด', 'ปิด = ไม่ส่งตามเวลา'],
     ['เตรียมรายการเอง', c.auto ? 'เปิด' : 'ปิด', 'เปิด = ดึง Check Out.xlsx แล้วส่งทุกร้านที่มี UID เอง'],
+    [OOS_NB_ROW, c.nbAuto === false ? 'ปิด' : 'เปิด', 'รอบสุดท้ายของวัน: ใบจองที่จัดรถส่งวันนี้แต่ไม่มีบิล ส่ง LINE ให้ร้านที่มี UID'],
     ['บิลที่ส่ง', c.days.map(function (d) { return OOS_DAY_TH[d] || d; }).join(', '), 'วันนี้ / พรุ่งนี้'],
     ['รหัสแอป', c.key || oosProps_().getProperty('OOS_KEY') || '', 'เปลี่ยนได้ — เครื่องที่ใช้รหัสเก่าต้องออกจากระบบแล้วเข้าใหม่'],
     ['บันทึกล่าสุด', oosNow_(), String(by || '')],
@@ -184,7 +186,8 @@ function oosCfgWrite_(c, by) {
   ].concat(c.exclude.map(function (e) { return [e.id, e.name || '', e.at || '']; }));
   sh.clearContents();
   sh.getRange(1, 1, Math.max(rows.length, 1), 3).setNumberFormat('@').setValues(rows);
-  sh.getRange(1, 1, 1, 3).setFontWeight('bold'); sh.getRange(9, 1, 1, 3).setFontWeight('bold');
+  sh.getRange(1, 1, 1, 3).setFontWeight('bold');
+  for (var ri = 0; ri < rows.length; ri++) if (rows[ri][0] === OOS_CFG_EXCL) { sh.getRange(ri + 1, 1, 1, 3).setFontWeight('bold'); break; }
   sh.setColumnWidth(1, 230); sh.setColumnWidth(2, 260); sh.setColumnWidth(3, 330);
   oosCfgCache_ = c;
   try { CacheService.getScriptCache().remove('oos_key'); } catch (e) { }
@@ -215,6 +218,7 @@ function oosSetSchedule_(b) {
   }
   if (b.enabled != null) c.enabled = !!b.enabled;
   if (b.auto != null) c.auto = !!b.auto;
+  if (b.nbAuto != null) c.nbAuto = !!b.nbAuto;
   if (b.days) {
     c.days = (b.days || []).map(String).filter(function (x) { return x === 'today' || x === 'tomorrow'; });
     if (!c.days.length) throw new Error('ต้องเลือกบิลอย่างน้อย 1 วัน');
@@ -232,6 +236,7 @@ function oosSetSchedule_(b) {
   var p = oosProps_();   // สำรองไว้ใน Script Properties ด้วย
   p.setProperty('OOS_TIMES', c.times.join(',')); p.setProperty('OOS_ENABLED', c.enabled ? '1' : '0');
   p.setProperty('OOS_AUTO', c.auto ? '1' : '0'); p.setProperty('OOS_DAYS', c.days.join(','));
+  p.setProperty('OOS_NB_AUTO', c.nbAuto === false ? '0' : '1');
   p.setProperty('OOS_EXCLUDE', c.exclude.map(function (e) { return e.id; }).join(','));
   if (!oosTriggerOk_()) oosInstallTrigger_();
   return oosState_({});
@@ -258,6 +263,11 @@ function oosTick() {
     }
     var r = oosSendPending_({ round: 'รอบ ' + s });
     if (auto) { r.auto = auto; p.setProperty('OOS_LAST', JSON.stringify(r)); }
+    // v1.30: รอบสุดท้ายของวัน → ใบจองไม่มีบิลที่จัดรถส่งวันนี้ ส่ง LINE ให้เอง (ปิดได้ที่แถว "ส่งใบจองไม่มีบิล")
+    if (!r.timedOut && i === slots.length - 1 && oosCfg_().nbAuto !== false) {
+      try { r.nobill = oosAutoNoBill_({ round: 'รอบ ' + s }); } catch (e) { r.nobill = { error: String(e && e.message || e) }; }
+      p.setProperty('OOS_LAST', JSON.stringify(r));
+    }
     if (!r.timedOut) p.setProperty(doneKey, hm);
     oosCleanDoneKeys_(today);
     return;
@@ -466,7 +476,7 @@ function oosState_(b) {
   var today = oosToday_(), done = {};
   oosTimes_().forEach(function (s) { done[s] = p.getProperty('OOS_DONE_' + today + '_' + s) || ''; });
   return {
-    times: oosTimes_(), enabled: oosCfg_().enabled, auto: oosCfg_().auto, days: oosDays_(), exclude: oosExclude_(), excludeInfo: oosCfg_().exclude, cfgUrl: oosQueueSheet_().getParent().getUrl() + '#gid=' + (oosCfgSheet_() ? oosCfgSheet_().getSheetId() : ''), triggerOk: oosTriggerOk_(),
+    times: oosTimes_(), enabled: oosCfg_().enabled, auto: oosCfg_().auto, nbAuto: oosCfg_().nbAuto !== false, days: oosDays_(), exclude: oosExclude_(), excludeInfo: oosCfg_().exclude, cfgUrl: oosQueueSheet_().getParent().getUrl() + '#gid=' + (oosCfgSheet_() ? oosCfgSheet_().getSheetId() : ''), triggerOk: oosTriggerOk_(),
     last: last, doneToday: done, queue: queue, uidCount: uidCount, now: oosNow_(),
     queueUrl: oosQueueSheet_().getParent().getUrl()
   };
@@ -532,6 +542,49 @@ function oosSendPending_(opt) {
  * v1.29: ใบจองไม่มีบิล (ใบจองที่ไม่มีบิลไหนอ้างถึง) — หลังบ้านกดส่งเองทีละใบจากแอป ไม่มีรอบอัตโนมัติ
  * แถวคิวแยก id = วันส่ง|รหัสร้าน|เลขใบจอง (ไม่ชนแถวบิลปกติ วันส่ง|รหัสร้าน) · ใบจองนี้ส่งแล้ว = ไม่ส่งซ้ำ
  */
+var OOS_NB_ROW = 'ส่งใบจองไม่มีบิล', oosLastCompute_ = null;
+var OOS_KD_SHEET = '1OvXga8M0XuUEMYqWPj_AIcBHTEI_vA_WXXNJpqUk0aQ';   // ไฟล์จัดรถ (แอปจัดคิวรถ) แท็บ Keepdata
+/** v1.30: เลขใบจอง → วันที่จัดรถส่ง (ล่าสุด) จากไฟล์จัดรถ · = loadKeepdata ของแอป v1.74 */
+function oosKeepdataMap_() {
+  var res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + OOS_KD_SHEET + '/gviz/tq?tqx=out:csv&headers=1&sheet=Keepdata',
+    { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+  if (res.getResponseCode() !== 200) throw new Error('อ่านไฟล์จัดรถไม่ได้ (' + res.getResponseCode() + ')');
+  var v = Utilities.parseCsv(res.getContentText()), h = (v[0] || []).map(function (x) { return String(x).trim(); });
+  var cR = h.indexOf('เลขบิล'), cD = h.indexOf('วันที่ส่ง');
+  if (cR < 0 || cD < 0) throw new Error('ไฟล์จัดรถไม่มีคอลัมน์ เลขบิล / วันที่ส่ง');
+  var map = {};
+  v.slice(1).forEach(function (r) {
+    var ref = oosNorm_(r[cR]), m = String(r[cD] || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if (!ref || !m) return;
+    var d = m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
+    if (!map[ref] || d > map[ref]) map[ref] = d;   // จัดหลายวัน = เอาวันล่าสุด
+  });
+  return map;
+}
+/** v1.30: รอบสุดท้าย — ใบจองไม่มีบิล + จัดรถส่งวันนี้ (ไฟล์จัดรถ) → ส่ง LINE ร้านที่มี UID ผ่าน oosSendNoBill_ (ส่งแล้วไม่ส่งซ้ำ) */
+function oosAutoNoBill_(opt) {
+  opt = opt || {};
+  var t0 = Date.now(), today = oosToday_();
+  var c = oosLastCompute_;
+  if (!c || !c.noBill) { var pk = oosOrderPack_(oosXlsxFile_(OOS_ORDER_FILE).getBlob()); c = oosCompute_(pk.bk, pk.ds, pk.is); }
+  var kd = oosKeepdataMap_(), excl = oosExclude_(), uidMap = oosUidMap_();
+  var out = { date: today, found: 0, sent: 0, already: 0, noUid: 0, failed: 0, refs: [] };
+  c.noBill.forEach(function (nb) {
+    if (kd[nb.ref] !== today || excl.indexOf(nb.cusId) >= 0) return;
+    out.found++;
+    if (!(uidMap[nb.cusId] || []).length) { out.noUid++; return; }
+    if (Date.now() - t0 > OOS_MAX_MS) { out.timedOut = true; return; }
+    var short = nb.prodK.filter(function (p) { return nb.prods[p] > 0; }).sort(function (a, b) { return a.localeCompare(b, 'th'); })
+      .map(function (p) { return '🔴' + p + ' ' + oosQtyText_(c.units, p, nb.prods[p]); }).join('\n');
+    if (!short) return;
+    try {
+      var r = oosSendNoBill_({ by: 'อัตโนมัติ', round: opt.round || '', item: { ref: nb.ref, date: today, cusId: nb.cusId, cusName: nb.cusName, wh: nb.wh, sale: nb.sale, orders: nb.orders.join(', '), short: short } });
+      if (r.already) out.already++; else if (r.noUid) out.noUid++; else if (r.sent) { out.sent++; out.refs.push(nb.ref); } else out.failed++;
+    } catch (e) { out.failed++; }
+  });
+  out.ms = Date.now() - t0;
+  return out;
+}
 function oosSendNoBill_(b) {
   var it = b.item || {};
   var ref = String(it.ref || '').trim(), date = String(it.date || '').trim(), cusId = String(it.cusId || '').trim();
@@ -558,7 +611,7 @@ function oosSendNoBill_(b) {
     var now = oosNow_(), status = okN ? OOS_ST.SENT : OOS_ST.FAIL;
     var result = okN ? 'ใบจองไม่มีบิล · ส่งสำเร็จ ' + okN + '/' + uids.length + (errs.length ? ' · ' + errs.join(' | ') : '') : errs.join(' | ').slice(0, 450);
     var vals = [id, date, cusId, o.cusName, String(it.wh || ''), ref, o.sale, short, '-', status, uids.join(' '), okN ? now : '',
-      'ใบจองไม่มีบิล', result, String(b.by || ''), now, '', o.orders, ''];
+      'ใบจองไม่มีบิล' + (b.round ? ' · ' + b.round : ''), result, String(b.by || ''), now, '', o.orders, ''];
     if (ex) sh.getRange(ex.row, 1, 1, OOS_HEAD.length).setValues([vals]);
     else sh.getRange(sh.getLastRow() + 1, 1, 1, OOS_HEAD.length).setNumberFormat('@').setValues([vals]);
     return { sent: okN ? 1 : 0, failed: okN ? 0 : 1, uids: uids.length, okN: okN, error: okN ? '' : result, at: now };
@@ -759,7 +812,7 @@ function oosXlsx_(name) {
 function oosAutoQueue_(dry) {
   var t0 = Date.now();
   var pk = oosOrderPack_(oosXlsxFile_(OOS_ORDER_FILE).getBlob());
-  var c = oosCompute_(pk.bk, pk.ds, pk.is);
+  var c = oosLastCompute_ = oosCompute_(pk.bk, pk.ds, pk.is);
   var today = oosToday_(), tmr = Utilities.formatDate(new Date(Date.now() + 864e5), OOS_TZ, 'yyyy-MM-dd');
   var has = {}; c.rows.forEach(function (r) { has[r.date] = 1; });
   var want = oosDays_(), excl = oosExclude_();
@@ -895,7 +948,19 @@ function oosCompute_(bkTab, dsTab, isTab) {
       });
     });
   });
-  return { rows: rows, units: units };
+  // v1.30: ใบจองที่ไม่มีบิลไหนอ้างถึงเลย (= S.noBill ของแอป v1.72) · เช็คทุกเลขใบจองใน DI_REMARK · ไม่เอา BO (ออนไลน์ Thaimart)
+  var billed = {};
+  dsTab.slice(1).forEach(function (r) { (String(r[cd.DI_REMARK]).match(/[A-Z]{2}\d+\/\d+/g) || []).forEach(function (x) { billed[x] = 1; }); });
+  var NB = {}, nbK = [];
+  bkTab.slice(1).forEach(function (r) {
+    var ref = oosNorm_(r[cb.DI_REF]); if (!ref || /^BO/i.test(ref) || (ref in P) || billed[ref]) return;
+    var nb = NB[ref];
+    if (!nb) { nb = NB[ref] = { ref: ref, cusId: oosNorm_(r[cb.AR_CODE]), cusName: oosNorm_(r[cb.AR_NAME]), sale: oosNorm_(r[cb.SLMN_NAME]), wh: oosNorm_(r[cb.WL_CODE]), orders: [], prods: {}, prodK: [] }; nbK.push(ref); }
+    if (/\(ROO\)/.test(r[cb.SLMN_NAME])) oosOrderNos_(r[cb.DI_REMARK]).forEach(function (x) { if (nb.orders.indexOf(x) < 0) nb.orders.push(x); });
+    line(r, cb).forEach(function (l) { if (!l.ea) return; if (!(l.prod in nb.prods)) { nb.prods[l.prod] = 0; nb.prodK.push(l.prod); } nb.prods[l.prod] += l.ea; });
+  });
+  var noBill = nbK.map(function (k) { return NB[k]; }).filter(function (x) { return x.prodK.length; });
+  return { rows: rows, units: units, noBill: noBill };
 }
 /** = qtyText ของแอป (หน่วยจากใบจอง/บิล): ชิ้น → "2 ลังx24(CS) 3 ชิ้นx1(EA)" */
 var OOS_FREE = ' (แถม)';
