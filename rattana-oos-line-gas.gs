@@ -13,7 +13,7 @@
  * ครั้งแรก: เลือกฟังก์ชัน oosSetup → Run → อนุญาตสิทธิ์ → ดู Log จะได้ "รหัสแอป" ไปใส่ในแอป
  */
 
-var OOS_VERSION = '1.28';
+var OOS_VERSION = '1.29';
 var OOS_TZ = 'Asia/Bangkok';
 var OOS_QUEUE = 'คิวส่งแอป';
 var OOS_HEAD = ['id', 'วันส่ง', 'รหัสร้านค้า', 'ชื่อร้านค้า', 'คลัง', 'บิล', 'เซลล์ผู้ดูแล',
@@ -85,6 +85,7 @@ function oosHandle_(b) {
     case 'cancel': return oosSetStatus_(b.ids || [], OOS_ST.CANCEL);
     case 'requeue': return oosSetStatus_(b.ids || [], OOS_ST.WAIT);
     case 'sendNow': return oosSendPending_({ ids: b.ids || null, round: 'กดส่งเอง' + (b.by ? ' (' + b.by + ')' : '') });
+    case 'sendNoBill': return oosSendNoBill_(b);   // v1.29 ใบจองไม่มีบิล กดส่งเองทีละใบ
     case 'setSchedule': return oosSetSchedule_(b);
     case 'testSend': return oosTestSend_(b);
     case 'xlsx': return oosXlsx_(b.file);
@@ -525,6 +526,43 @@ function oosSendPending_(opt) {
   res.at = oosNow_();
   oosProps_().setProperty('OOS_LAST', JSON.stringify(res));
   return res;
+}
+
+/**
+ * v1.29: ใบจองไม่มีบิล (ใบจองที่ไม่มีบิลไหนอ้างถึง) — หลังบ้านกดส่งเองทีละใบจากแอป ไม่มีรอบอัตโนมัติ
+ * แถวคิวแยก id = วันส่ง|รหัสร้าน|เลขใบจอง (ไม่ชนแถวบิลปกติ วันส่ง|รหัสร้าน) · ใบจองนี้ส่งแล้ว = ไม่ส่งซ้ำ
+ */
+function oosSendNoBill_(b) {
+  var it = b.item || {};
+  var ref = String(it.ref || '').trim(), date = String(it.date || '').trim(), cusId = String(it.cusId || '').trim();
+  if (!/^[A-Z]{2}\d+\/\d+$/.test(ref)) throw new Error('เลขใบจองไม่ถูกต้อง');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('วันส่งไม่ถูกต้อง');
+  if (!cusId) throw new Error('ไม่มีรหัสร้าน');
+  var short = String(it.short || '').trim();
+  if (!short || short === '-') throw new Error('ใบจองนี้ไม่มีรายการสินค้า');
+  if (oosExclude_().indexOf(cusId) >= 0) throw new Error('ร้านนี้อยู่ในรายการไม่ส่ง LINE');
+  var lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    var q = oosReadQueue_(), sh = q.sh, id = date + '|' + cusId + '|' + ref, ex = null;
+    q.rows.forEach(function (r) { var p = String(r.v[0]).split('|'); if (p.length === 3 && p[1] === cusId && p[2] === ref) ex = r; });
+    if (ex && ex.v[OOS_C['สถานะ']] === OOS_ST.SENT) return { already: true, sentAt: ex.v[OOS_C['เวลาส่ง']] };
+    var uids = oosUidMap_()[cusId] || [];
+    if (!uids.length) return { noUid: true };
+    var o = {
+      cusId: cusId, cusName: String(it.cusName || ''), date: date, bills: ref, sale: String(it.sale || ''), short: short, add: '-', orders: String(it.orders || ''),
+      billLabel: 'เลขที่ใบจอง', shortNote: '* รายการตามใบจองนี้ไม่ได้จัดส่งในรอบนี้'
+    };
+    var okN = 0, errs = [];
+    uids.forEach(function (uid) { var rr = oosPush_(uid, o); if (rr.ok) okN++; else errs.push(uid.slice(0, 8) + '…: ' + rr.error); });
+    var now = oosNow_(), status = okN ? OOS_ST.SENT : OOS_ST.FAIL;
+    var result = okN ? 'ใบจองไม่มีบิล · ส่งสำเร็จ ' + okN + '/' + uids.length + (errs.length ? ' · ' + errs.join(' | ') : '') : errs.join(' | ').slice(0, 450);
+    var vals = [id, date, cusId, o.cusName, String(it.wh || ''), ref, o.sale, short, '-', status, uids.join(' '), okN ? now : '',
+      'ใบจองไม่มีบิล', result, String(b.by || ''), now, '', o.orders, ''];
+    if (ex) sh.getRange(ex.row, 1, 1, OOS_HEAD.length).setValues([vals]);
+    else sh.getRange(sh.getLastRow() + 1, 1, 1, OOS_HEAD.length).setNumberFormat('@').setValues([vals]);
+    return { sent: okN ? 1 : 0, failed: okN ? 0 : 1, uids: uids.length, okN: okN, error: okN ? '' : result, at: now };
+  } finally { lock.releaseLock(); }
 }
 
 function oosThaiDate_(iso) {
@@ -1012,7 +1050,7 @@ function oosFlexBuild_(o, maxRows) {
   ];
   // v1.26: แสดงเลขที่บิลแทนรหัสร้าน (user สั่ง)
   var bills = String(o.bills || '').trim();
-  if (bills && bills !== '-') body.push({ type: 'text', text: 'เลขที่บิล ' + bills, size: 'xs', color: '#8a8a8a', wrap: true });
+  if (bills && bills !== '-') body.push({ type: 'text', text: (o.billLabel || 'เลขที่บิล') + ' ' + bills, size: 'xs', color: '#8a8a8a', wrap: true });   // v1.29 ใบจองไม่มีบิล = "เลขที่ใบจอง"
   var kv = function (k, v) {
     return {
       type: 'box', layout: 'horizontal', spacing: 'md', contents: [
@@ -1029,7 +1067,7 @@ function oosFlexBuild_(o, maxRows) {
   }
   if (shortItems.length) {
     body = body.concat(oosSection_('สินค้าขาด', '#e74c3c', shortItems, maxRows));
-    body.push({ type: 'text', text: '* อาจมีสินค้าขาดเพิ่มเติมจากรายการนี้', size: 'xxs', color: '#9a9a9a', wrap: true, margin: 'md' });
+    body.push({ type: 'text', text: o.shortNote || '* อาจมีสินค้าขาดเพิ่มเติมจากรายการนี้', size: 'xxs', color: '#9a9a9a', wrap: true, margin: 'md' });
   }
   if (addItems.length) {
     body = body.concat(oosSection_('อาจได้รับเพิ่ม / ส่งแทน', OOS_GREEN, addItems, maxRows));

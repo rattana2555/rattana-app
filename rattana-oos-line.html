@@ -230,6 +230,7 @@ body.dark .sl-tag{background:#3a1717;color:#ffb4b4}body.dark .sl-tag.g{backgroun
 .chip.on small{color:inherit!important}
 .sl-act{display:flex;gap:6px;padding:10px 14px 12px 18px;border-top:1px solid var(--border);flex-wrap:wrap}
 .sl-act .btn{flex:1;min-width:0;white-space:nowrap}
+.sl-act .nb-sent{background:var(--gb);color:var(--gt);border:1px solid transparent;cursor:default}
 .sl-pre{white-space:pre-wrap;font-family:inherit;font-size:14px;line-height:1.6;background:var(--row-alt);border:1px solid var(--border);border-radius:12px;padding:14px;max-height:60vh;overflow:auto;color:var(--text)}
 /* ── ส่วนกลาง ── */
 .card{background:var(--card-bg);border-radius:var(--radius-md);box-shadow:var(--shadow-md);margin-bottom:14px;border:1px solid var(--border)}
@@ -435,7 +436,7 @@ body.sales-only .content{padding-bottom:40px}
 <header class="hero ext" id="hero">
   <div class="hero-top">
     <div class="lg"><img src="rattana-oos-line-icon.svg" alt=""></div>
-    <div class="brand"><b>Rattana OOS Notify</b><small>v1.79 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
+    <div class="brand"><b>Rattana OOS Notify</b><small>v1.80 · แจ้งลูกค้าเรื่องสินค้าขาดทาง LINE</small></div>
     <nav class="tab-nav">
       <button class="tab-btn active" data-tab="prep" onclick="showTab('prep')">วันนี้</button>
       <button class="tab-btn" data-tab="sales" onclick="showTab('sales')">ร้านของเซลล์ <span class="cnt hidden" id="slCnt"></span></button>
@@ -639,7 +640,7 @@ body.sales-only .content{padding-bottom:40px}
 </div>
 
 <script>
-const APP_VERSION = '1.79';
+const APP_VERSION = '1.80';
 const AUTH_CONFIG = {
   clientId: '615875645128-gasjjvkt6lu8g449cbnhl40k1pu25r0b.apps.googleusercontent.com',
   usersSheetId: '1M6HdISsLN684qRWyQ73CA4AmUzmYtZaOlffDJXZZIXQ',
@@ -1535,18 +1536,35 @@ const nbDate = n => (nbKd(n) || n).date;   // มีในไฟล์จัด�
 /* v1.72: การ์ด / ข้อความ ใบจองไม่มีบิล */
 const nbLines = n => [...n.prods].filter(([, ea]) => ea > 0).map(([prod, ea]) => ({ prod, qty: qtyText(prod, ea).text })).sort((a, b) => a.prod.localeCompare(b.prod, 'th'));
 function nbCard(n) {
-  const a = avaOf(n), ls = nbLines(n), kid = esc(n.key), u = S.uid[n.cusId] || 0, kd = nbKd(n);
+  const a = avaOf(n), ls = nbLines(n), kid = esc(n.key), u = S.uid[n.cusId] || 0, kd = nbKd(n), sr = nbSentRow(n), sent = sr && sr.status === ST.SENT;
   const open = S.expand && S.expand.has(n.key), vis = open ? ls : ls.slice(0, CARD_LINES);
   return `<div class="store pl-nb">
     <div class="st-head"><div class="ava" style="background:${a.c}">${esc(a.ch)}</div>
       <div class="st-main"><div class="st-name">${esc(n.cusName)}</div>
         <div class="st-meta">${esc(n.cusId)}${n.wh ? ` · ${esc(n.wh)}` : ''} · ${esc(saleShort(n.sale))}</div>
         <div class="st-meta">ใบจอง ${esc(n.ref)} · กำหนดส่ง ${esc(thDateShort(n.date))}</div></div></div>
-    <div class="st-badges">${kd ? `<span class="badge b-wait" title="จากไฟล์จัดรถ (Keepdata)">🚚 จัดรถส่ง ${esc(thDateShort(kd.date))}${kd.plate ? ` · รถ ${esc(kd.plate)}` : ''}${kd.trip ? ` เที่ยว ${esc(kd.trip)}` : ''}${kd.driver ? ` · ${esc(kd.driver)}` : ''}</span>` : S.kd ? '<span class="badge b-muted" title="ไม่พบเลขใบจองนี้ในไฟล์จัดรถ (เก็บย้อน 7 วัน)">ไม่พบในไฟล์จัดรถ</span>' : ''}${u ? `<span class="badge b-line">LINE ${u} บัญชี</span>` : '<span class="badge b-danger">ยังไม่มี UID</span>'}<span class="badge b-muted">${ls.length} รายการ · ยังไม่มีบิล</span></div>
+    <div class="st-badges">${kd ? `<span class="badge b-wait" title="จากไฟล์จัดรถ (Keepdata)">🚚 จัดรถส่ง ${esc(thDateShort(kd.date))}${kd.plate ? ` · รถ ${esc(kd.plate)}` : ''}${kd.trip ? ` เที่ยว ${esc(kd.trip)}` : ''}${kd.driver ? ` · ${esc(kd.driver)}` : ''}</span>` : S.kd ? '<span class="badge b-muted" title="ไม่พบเลขใบจองนี้ในไฟล์จัดรถ (เก็บย้อน 7 วัน)">ไม่พบในไฟล์จัดรถ</span>' : ''}${u ? `<span class="badge b-line">LINE ${u} บัญชี</span>` : '<span class="badge b-danger">ยังไม่มี UID</span>'}<span class="badge b-muted">${ls.length} รายการ · ยังไม่มีบิล</span>${sent ? `<span class="badge b-line">✓ ส่ง LINE แล้ว ${esc(thDateTime(sr.sentAt))}</span>` : sr && sr.status === ST.FAIL ? `<span class="badge b-danger" title="${esc(sr.result || '')}">ส่ง LINE ไม่สำเร็จ</span>` : ''}</div>
     <div class="st-lines">${vis.map(l => `<div class="ln short"><span class="d"></span><span class="p">${prodHtml(l.prod)}</span><span class="q">${esc(l.qty)}</span></div>`).join('')}
       ${ls.length > CARD_LINES ? `<button class="more" onclick="toggleMore('${kid}')">${open ? '▴ ย่อ' : `+ อีก ${ls.length - CARD_LINES} รายการ`}</button>` : ''}</div>
-    <div class="sl-act"><button class="btn btn-outline btn-sm" onclick="nbCopy('${kid}')">📋 คัดลอก</button><button class="btn btn-line btn-sm" onclick="nbShare('${kid}')">📤 แชร์ส่งลูกค้า</button></div>
+    <div class="sl-act"><button class="btn btn-outline btn-sm" onclick="nbCopy('${kid}')">📋 คัดลอก</button>${u
+      ? `<button class="btn btn-outline btn-sm" onclick="nbShare('${kid}')">📤 แชร์</button>${sent ? '<button class="btn btn-sm nb-sent" disabled>✓ ส่ง LINE แล้ว</button>' : `<button class="btn btn-line btn-sm" onclick="nbSendLine('${kid}')">💬 ส่ง LINE</button>`}`
+      : `<button class="btn btn-line btn-sm" onclick="nbShare('${kid}')">📤 แชร์ส่งลูกค้า</button>`}</div>
   </div>`;
+}
+/* v1.80: ส่ง LINE ใบจองไม่มีบิลผ่านหลังบ้าน (GAS v1.29 sendNoBill) · แถวคิวแยก id วันส่ง|รหัสร้าน|เลขใบจอง · ส่งแล้วไม่ส่งซ้ำ */
+const nbSentRow = n => (S.gas && S.gas.queue || []).filter(x => { const p = String(x.id).split('|'); return p.length === 3 && p[1] === n.cusId && p[2] === n.ref; }).pop() || null;
+async function nbSendLine(k) {
+  const n = nbStore(k); if (!n) return;
+  const u = S.uid[n.cusId] || 0; if (!u) return showToast('ร้านนี้ยังไม่มี User ID', 'warning');
+  const ls = nbLines(n);
+  if (!await ask('💬 ส่ง LINE ใบจองไม่มีบิล', `ส่งถึง <b>${esc(n.cusName)}</b> · LINE ${u} บัญชี<br>ใบจอง ${esc(n.ref)} · สินค้าขาด ${ls.length} รายการ<pre class="sl-pre" style="margin-top:10px;max-height:40vh">${esc(nbMsg(n))}</pre>`, '💬 ส่ง LINE')) return;
+  showSpinner('กำลังส่ง LINE...');
+  try {
+    const r = await gas('sendNoBill', { item: { ref: n.ref, date: nbDate(n), cusId: n.cusId, cusName: n.cusName, wh: n.wh, sale: n.sale, orders: n.orders, short: ls.map(l => `🔴${l.prod} ${l.qty}`).join('\n') } });
+    showToast(r.already ? 'ใบจองนี้ส่ง LINE ไปแล้ว — ไม่ส่งซ้ำ' : r.noUid ? 'ไม่พบ User ID ของร้านในแท็บ UID' : r.sent ? `ส่งถึง ${n.cusName} แล้ว (${r.okN}/${r.uids} บัญชี)` : 'ส่งไม่สำเร็จ: ' + (r.error || ''), r.sent || r.already ? 'success' : 'warning');
+    await loadState(true);
+  } catch (e) { showToast(e.message, 'error'); }
+  finally { hideSpinner(); renderPrep(); }
 }
 function nbMsg(n) {
   const sale = String(n.sale || '').replace(/\s*\(ROO\)\s*/g, '').trim(), ls = nbLines(n);
